@@ -201,9 +201,9 @@ These are for the local demo only. Customers under 18 have no login.
 
 - Interactive API documentation: <http://127.0.0.1:8000/docs>
 - Registration page: <http://127.0.0.1:8000/register>
-- Login page: <http://127.0.0.1:8000/login>
-- Customer account page (customers only): <http://127.0.0.1:8000/account>
-- Employee portal (employees only): <http://127.0.0.1:8000/employee>
+- Login page: <http://127.0.0.1:8000/login> (customers go to `/dashboard`, admins to `/admin/dashboard`)
+- `/dashboard`: any signed-in user. `/admin/*` pages and `GET /api/admin/status`: admins only. Visitors who are not signed in are sent to `/login`.
+- `GET /logout` or the **Log Out** button: ends the session.
 - `GET /auth/me`: returns the signed-in user, without the password hash.
 - `GET /health`: confirms the API is running.
 - `GET /health/mysql`: confirms the API can reach the database.

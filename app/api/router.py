@@ -5,9 +5,8 @@ its router here, and include it below.
 """
 
 from fastapi import APIRouter
-from app.api.routes.account import router as account_router
+from app.api.routes.admin import router as admin_router
 from app.api.routes.auth import router as auth_router
-from app.api.routes.employee import router as employee_router
 from app.api.current_port_stops import router as current_port_stops_router
 from app.api.routes.health import router as health_router
 from app.api.routes.home import router as home_router
@@ -30,8 +29,7 @@ api_router = APIRouter()
 # Register page routes, health checks, and trip API routes.
 api_router.include_router(home_router)
 api_router.include_router(auth_router)
-api_router.include_router(account_router)
-api_router.include_router(employee_router)
+api_router.include_router(admin_router)
 api_router.include_router(health_router)
 
 api_router.include_router(trips_router)

@@ -4,16 +4,25 @@ from collections.abc import Callable
 
 from fastapi import Depends, HTTPException, Request, status
 
-from app.repositories.user_repository import AuthenticatedUser, get_user_by_id
+from app.repositories.user_repository import (
+    ROLE_ADMIN,
+    ROLE_CUSTOMER,
+    AuthenticatedUser,
+    get_user_by_id,
+)
 
 SESSION_USER_ID_KEY = "user_id"
 SESSION_ROLE_KEY = "role"
-SESSION_EMAIL_KEY = "email"
+SESSION_USERNAME_KEY = "username"
 SESSION_CUSTOMER_ID_KEY = "customer_id"
 
 
 def get_current_user(request: Request) -> AuthenticatedUser | None:
-    """Resolve the currently signed-in user from the session cookie."""
+    """Resolve the currently signed-in user from the session cookie.
+
+    The user is re-read from the database every time, so a deleted account or a
+    changed role takes effect immediately instead of trusting the cookie.
+    """
     raw_user_id = request.session.get(SESSION_USER_ID_KEY)
     if raw_user_id is None:
         return None
@@ -35,7 +44,7 @@ def get_current_user(request: Request) -> AuthenticatedUser | None:
 def require_authenticated(
     current_user: AuthenticatedUser | None = Depends(get_current_user),
 ) -> AuthenticatedUser:
-    """Require an active authenticated user session."""
+    """Require a signed-in user (401 otherwise)."""
     if current_user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -45,7 +54,7 @@ def require_authenticated(
 
 
 def require_role(*allowed_roles: str) -> Callable[[AuthenticatedUser], AuthenticatedUser]:
-    """Build a reusable FastAPI dependency enforcing allowed user roles ('C' or 'E')."""
+    """Build a dependency that only lets the given roles through (403 otherwise)."""
     normalized_roles = {role.upper() for role in allowed_roles}
 
     def _check_role(
@@ -61,5 +70,10 @@ def require_role(*allowed_roles: str) -> Callable[[AuthenticatedUser], Authentic
     return _check_role
 
 
-require_customer = require_role("C")
-require_employee = require_role("E")
+require_customer = require_role(ROLE_CUSTOMER)
+require_admin = require_role(ROLE_ADMIN)
+
+
+def landing_path(user: AuthenticatedUser) -> str:
+    """Where a user goes after signing in: admins and customers get different dashboards."""
+    return "/admin/dashboard" if user.is_admin else "/dashboard"

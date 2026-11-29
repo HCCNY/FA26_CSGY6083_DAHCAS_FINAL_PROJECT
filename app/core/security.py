@@ -4,6 +4,7 @@ import hmac
 import re
 import secrets
 from dataclasses import dataclass
+from datetime import date
 
 import bcrypt
 from fastapi import Request
@@ -16,9 +17,16 @@ CSRF_SESSION_KEY = "csrf_token"
 EMAIL_REGEX = re.compile(
     r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$"
 )
-PHONE_ALLOWED_REGEX = re.compile(r"^[0-9+\-().\s]{7,30}$")
+# These patterns match the CHECK constraints in sql/schema.sql, so bad input is
+# rejected with a friendly message before it ever reaches MySQL.
+USERNAME_REGEX = re.compile(r"^[A-Za-z0-9_.-]{3,30}$")
+PHONE_REGEX = re.compile(r"^[+]?[0-9][0-9 ().-]{6,19}$")
+STATE_REGEX = re.compile(r"^[A-Z]{2}$")
+ZIP_REGEX = re.compile(r"^[0-9]{5}$")
+ALLOWED_GENDERS = ("M", "F", "X")
+MINIMUM_AGE_YEARS = 18  # the seed data gives logins to adults only
 
-# Precomputed bcrypt hash used when an email is not found to reduce timing leakage.
+# Precomputed bcrypt hash used when a username is not found to reduce timing leakage.
 DUMMY_PASSWORD_HASH = bcrypt.hashpw(
     b"dummy-timing-mitigation-password",
     bcrypt.gensalt(rounds=BCRYPT_ROUNDS),
@@ -27,16 +35,31 @@ DUMMY_PASSWORD_HASH = bcrypt.hashpw(
 
 @dataclass(frozen=True)
 class RegistrationData:
+    """Cleaned registration form values (one ADH_CUSTOMER row plus one login)."""
+
+    username: str
     first_name: str
     last_name: str
+    dob: date
+    street: str
+    city: str
+    state: str | None
+    zipcode: str | None
+    country: str
+    gender: str | None
+    nationality: str
     email: str
     phone: str
-    address: str
     password: str
 
 
 def normalize_email(email: str) -> str:
     return email.strip().lower()
+
+
+def normalize_username(username: str) -> str:
+    """Usernames are case-insensitive: store and compare them in lowercase."""
+    return username.strip().lower()
 
 
 def hash_password(password: str) -> str:
@@ -74,54 +97,94 @@ def verify_password_constant_time(password: str, password_hash: str | None) -> b
     return verify_password(password, password_hash)
 
 
+def _years_between(born: date, today: date) -> int:
+    years = today.year - born.year
+    if (today.month, today.day) < (born.month, born.day):
+        years -= 1
+    return years
+
+
 def validate_registration_input(
     *,
+    username: str,
     first_name: str,
     last_name: str,
+    dob: str,
+    street: str,
+    city: str,
+    state: str,
+    zipcode: str,
+    country: str,
+    gender: str,
+    nationality: str,
     email: str,
     phone: str,
-    address: str,
     password: str,
     confirm_password: str,
+    today: date | None = None,
 ) -> tuple[RegistrationData | None, list[str]]:
-    """Validate and sanitize customer registration form fields."""
+    """Validate and clean the registration form. Returns (data, errors)."""
     errors: list[str] = []
+    today = today or date.today()
 
-    clean_first_name = first_name.strip()
-    clean_last_name = last_name.strip()
+    clean_username = normalize_username(username)
+    clean_first = first_name.strip()
+    clean_last = last_name.strip()
+    clean_street = street.strip()
+    clean_city = city.strip()
+    clean_state = state.strip().upper()
+    clean_zip = zipcode.strip()
+    clean_country = country.strip()
+    clean_gender = gender.strip().upper()
+    clean_nationality = nationality.strip()
     clean_email = normalize_email(email)
     clean_phone = phone.strip()
-    clean_address = address.strip()
 
-    if not clean_first_name:
-        errors.append("First name is required.")
-    elif len(clean_first_name) > 100:
-        errors.append("First name must be 100 characters or fewer.")
+    if not USERNAME_REGEX.match(clean_username):
+        errors.append(
+            "Username must be 3 to 30 characters: letters, numbers, dot, dash or underscore."
+        )
 
-    if not clean_last_name:
-        errors.append("Last name is required.")
-    elif len(clean_last_name) > 100:
-        errors.append("Last name must be 100 characters or fewer.")
+    for label, value, limit in (
+        ("First name", clean_first, 30),
+        ("Last name", clean_last, 30),
+        ("City", clean_city, 30),
+        ("Country", clean_country, 30),
+        ("Nationality", clean_nationality, 30),
+        ("Street address", clean_street, 100),
+    ):
+        if not value:
+            errors.append(f"{label} is required.")
+        elif len(value) > limit:
+            errors.append(f"{label} must be {limit} characters or fewer.")
+
+    born: date | None = None
+    try:
+        born = date.fromisoformat(dob.strip())
+    except ValueError:
+        errors.append("Please enter your date of birth.")
+    if born is not None:
+        if born < date(1900, 1, 1) or born > today:
+            errors.append("Please enter a valid date of birth.")
+        elif _years_between(born, today) < MINIMUM_AGE_YEARS:
+            errors.append(f"You must be at least {MINIMUM_AGE_YEARS} years old to create an account.")
+
+    if clean_state and not STATE_REGEX.match(clean_state):
+        errors.append("State must be a 2-letter code such as NY.")
+    if clean_zip and not ZIP_REGEX.match(clean_zip):
+        errors.append("Zip code must be 5 digits.")
+    if clean_gender and clean_gender not in ALLOWED_GENDERS:
+        errors.append("Gender must be M, F or X.")
 
     if not clean_email:
         errors.append("Email address is required.")
-    elif len(clean_email) > 255 or not EMAIL_REGEX.match(clean_email):
-        errors.append("Please enter a valid email address.")
+    elif len(clean_email) > 50 or not EMAIL_REGEX.match(clean_email):
+        errors.append("Please enter a valid email address (50 characters or fewer).")
 
-    digits_in_phone = sum(ch.isdigit() for ch in clean_phone)
     if not clean_phone:
         errors.append("Phone number is required.")
-    elif (
-        len(clean_phone) > 30
-        or not PHONE_ALLOWED_REGEX.match(clean_phone)
-        or digits_in_phone < 7
-    ):
-        errors.append("Please enter a valid phone number (7 to 30 characters).")
-
-    if not clean_address:
-        errors.append("Address is required.")
-    elif len(clean_address) < 5 or len(clean_address) > 255:
-        errors.append("Address must be between 5 and 255 characters.")
+    elif len(clean_phone) > 20 or not PHONE_REGEX.match(clean_phone):
+        errors.append("Please enter a valid phone number (7 to 20 characters).")
 
     if not password:
         errors.append("Password is required.")
@@ -139,16 +202,24 @@ def validate_registration_input(
     elif password != confirm_password:
         errors.append("Passwords do not match.")
 
-    if errors:
+    if errors or born is None:
         return None, errors
 
     return (
         RegistrationData(
-            first_name=clean_first_name,
-            last_name=clean_last_name,
+            username=clean_username,
+            first_name=clean_first,
+            last_name=clean_last,
+            dob=born,
+            street=clean_street,
+            city=clean_city,
+            state=clean_state or None,
+            zipcode=clean_zip or None,
+            country=clean_country,
+            gender=clean_gender or None,
+            nationality=clean_nationality,
             email=clean_email,
             phone=clean_phone,
-            address=clean_address,
             password=password,
         ),
         [],

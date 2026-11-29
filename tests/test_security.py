@@ -1,5 +1,7 @@
 """Unit tests for password hashing, input validation, and session configuration."""
 
+from datetime import date
+
 import pytest
 
 from app.core.config import get_session_settings
@@ -42,45 +44,98 @@ def test_constant_time_verify_returns_false_for_missing_user():
     assert verify_password_constant_time("AnyPassword123!", None) is False
 
 
-def test_validate_registration_input_accepts_valid_payload():
-    data, errors = validate_registration_input(
+def _form(**overrides):
+    form = dict(
+        username=" Ada.Lovelace ",
         first_name="  Ada ",
         last_name=" Lovelace ",
+        dob="1990-12-10",
+        street=" 370 Jay St ",
+        city=" Brooklyn ",
+        state=" ny ",
+        zipcode=" 11201 ",
+        country=" USA ",
+        gender=" f ",
+        nationality=" British ",
         email=" Ada.Lovelace@Example.COM ",
         phone=" +1 (212) 555-0199 ",
-        address=" 370 Jay St, Brooklyn, NY 11201 ",
         password="StrongPassword!1",
         confirm_password="StrongPassword!1",
+        today=date(2026, 11, 28),
     )
+    form.update(overrides)
+    return form
+
+
+def test_validate_registration_input_accepts_and_cleans_valid_payload():
+    data, errors = validate_registration_input(**_form())
 
     assert errors == []
     assert data is not None
+    assert data.username == "ada.lovelace"
     assert data.first_name == "Ada"
     assert data.last_name == "Lovelace"
+    assert data.dob == date(1990, 12, 10)
+    assert data.state == "NY"
+    assert data.zipcode == "11201"
+    assert data.gender == "F"
     assert data.email == "ada.lovelace@example.com"
     assert data.phone == "+1 (212) 555-0199"
-    assert data.address == "370 Jay St, Brooklyn, NY 11201"
+
+
+def test_optional_fields_become_none_when_blank():
+    data, errors = validate_registration_input(**_form(state="", zipcode="", gender=""))
+
+    assert errors == []
+    assert data.state is None and data.zipcode is None and data.gender is None
 
 
 def test_validate_registration_input_rejects_invalid_fields():
     data, errors = validate_registration_input(
-        first_name="   ",
-        last_name="",
-        email="not-an-email",
-        phone="123",
-        address="NY",
-        password="short",
-        confirm_password="different",
+        **_form(
+            username="x",
+            first_name="   ",
+            last_name="",
+            dob="not-a-date",
+            email="not-an-email",
+            phone="123",
+            street="",
+            state="N",
+            zipcode="123",
+            gender="Q",
+            password="short",
+            confirm_password="different",
+        )
     )
 
     assert data is None
-    assert any("First name" in err for err in errors)
-    assert any("Last name" in err for err in errors)
-    assert any("email" in err.lower() for err in errors)
-    assert any("phone" in err.lower() for err in errors)
-    assert any("Address" in err for err in errors)
-    assert any("at least 8" in err for err in errors)
-    assert any("do not match" in err for err in errors)
+    text = " | ".join(errors)
+    for expected in (
+        "Username must be",
+        "First name",
+        "Last name",
+        "date of birth",
+        "email",
+        "phone",
+        "Street address",
+        "State must be",
+        "Zip code",
+        "Gender must be",
+        "at least 8",
+        "do not match",
+    ):
+        assert expected.lower() in text.lower(), expected
+
+
+def test_registration_age_limit_is_exactly_18():
+    # Turns 18 on 2026-11-28: allowed. One day younger: rejected.
+    _, ok = validate_registration_input(**_form(dob="2008-11-28"))
+    _, too_young = validate_registration_input(**_form(dob="2008-11-29"))
+    _, future = validate_registration_input(**_form(dob="2030-01-01"))
+
+    assert ok == []
+    assert any("at least 18" in e for e in too_young)
+    assert any("valid date of birth" in e for e in future)
 
 
 def test_session_settings_requires_secret_in_production(monkeypatch):

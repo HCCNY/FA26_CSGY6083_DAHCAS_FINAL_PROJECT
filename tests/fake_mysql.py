@@ -1,7 +1,20 @@
-"""In-memory fake MySQL connection/cursor harness supporting prepared statements and transactions."""
+"""In-memory fake MySQL that understands the login/registration SQL we use.
+
+It checks that application queries use prepared cursors and supports transactions
+(commit keeps changes, rollback throws them away), so tests can prove that
+registration is all-or-nothing without needing a real database.
+"""
 
 from copy import deepcopy
+from datetime import date
 from typing import Any
+
+import mysql.connector
+
+_JOIN = (
+    "FROM ADH_USER_ACCOUNT U LEFT JOIN ADH_CUSTOMER C "
+    "ON U.CUSTOMER_ID = C.CUSTOMER_ID"
+)
 
 
 class FakePreparedCursor:
@@ -12,126 +25,98 @@ class FakePreparedCursor:
         self._rows: list[tuple[Any, ...]] = []
         self.closed = False
 
+    def _user_row(self, user: dict[str, Any]) -> tuple[Any, ...]:
+        cust = self._connection.tx["customers"].get(user["CUSTOMER_ID"])
+        return (
+            user["USER_ID"],
+            user["USERNAME"],
+            user["ROLE"],
+            user["CUSTOMER_ID"],
+            cust["GROUP_ID"] if cust else None,
+            cust["F_NAME"] if cust else None,
+            cust["L_NAME"] if cust else None,
+            cust["EMAIL"] if cust else None,
+            cust["PHONE"] if cust else None,
+            user["PASSWORD_HASH"],
+        )
+
     def execute(self, sql: str, params: tuple[Any, ...] | None = None) -> None:
         if not self.prepared:
             raise AssertionError("Expected cursor(prepared=True) for application queries.")
 
-        normalized_sql = " ".join(sql.split()).upper()
+        normalized = " ".join(sql.split()).upper()
         self._connection.db.executed_queries.append((sql, params, self.prepared))
+        tx = self._connection.tx
+        self._rows = []
 
-        working_customers = self._connection._tx_customers
-        working_users = self._connection._tx_users
-
-        if normalized_sql == "SELECT USER_ID FROM ADH_USER WHERE EMAIL = %S":
+        if normalized == "SELECT USER_ID FROM ADH_USER_ACCOUNT WHERE USERNAME = %S":
             assert params is not None and len(params) == 1
-            email = params[0]
-            matches = [
-                (user["USER_ID"],)
-                for user in working_users.values()
-                if user["EMAIL"] == email
+            self._rows = [
+                (u["USER_ID"],) for u in tx["users"].values() if u["USERNAME"] == params[0]
             ]
-            self._rows = matches
             return
 
-        if normalized_sql.startswith(
-            "INSERT INTO ADH_CUSTOMER (FIRST_NAME, LAST_NAME, PHONE, ADDRESS) VALUES (%S, %S, %S, %S)"
-        ):
-            assert params is not None and len(params) == 4
-            customer_id = self._connection._next_customer_id
-            self._connection._next_customer_id += 1
-            working_customers[customer_id] = {
-                "CUSTOMER_ID": customer_id,
-                "FIRST_NAME": params[0],
-                "LAST_NAME": params[1],
-                "PHONE": params[2],
-                "ADDRESS": params[3],
-            }
+        if normalized == "INSERT INTO ADH_GROUP () VALUES ()":
+            group_id = tx["next"]["group"]
+            tx["next"]["group"] += 1
+            tx["groups"].add(group_id)
+            self.lastrowid = group_id
+            return
+
+        if normalized.startswith("INSERT INTO ADH_CUSTOMER"):
+            assert params is not None and len(params) == 13
+            customer_id = tx["next"]["customer"]
+            tx["next"]["customer"] += 1
+            keys = (
+                "F_NAME", "L_NAME", "DOB", "STREET", "CITY", "STATE", "ZIPCODE",
+                "COUNTRY", "GENDER", "NATIONALITY", "EMAIL", "PHONE", "GROUP_ID",
+            )
+            tx["customers"][customer_id] = {"CUSTOMER_ID": customer_id, **dict(zip(keys, params))}
             self.lastrowid = customer_id
-            self._rows = []
             return
 
-        if normalized_sql.startswith(
-            "INSERT INTO ADH_USER (EMAIL, PASSWORD_HASH, ROLE, CUSTOMER_ID) VALUES (%S, %S, %S, %S)"
-        ):
+        if normalized.startswith("INSERT INTO ADH_USER_ACCOUNT"):
             assert params is not None and len(params) == 4
-            email, password_hash, role, customer_id = params
-            if any(u["EMAIL"] == email for u in working_users.values()):
-                import mysql.connector
-
-                raise mysql.connector.IntegrityError(
-                    msg="Duplicate entry", errno=1062
-                )
-            user_id = self._connection._next_user_id
-            self._connection._next_user_id += 1
-            working_users[user_id] = {
+            username, password_hash, role, customer_id = params
+            if any(u["USERNAME"] == username for u in tx["users"].values()):
+                raise mysql.connector.IntegrityError(msg="Duplicate entry", errno=1062)
+            user_id = tx["next"]["user"]
+            tx["next"]["user"] += 1
+            tx["users"][user_id] = {
                 "USER_ID": user_id,
-                "EMAIL": email,
+                "USERNAME": username,
                 "PASSWORD_HASH": password_hash,
                 "ROLE": role,
                 "CUSTOMER_ID": customer_id,
+                "LAST_LOGIN_AT": None,
             }
             self.lastrowid = user_id
-            self._rows = []
             return
 
-        if "FROM ADH_USER U LEFT JOIN ADH_CUSTOMER C ON U.CUSTOMER_ID = C.CUSTOMER_ID WHERE U.EMAIL = %S" in normalized_sql:
+        if normalized.endswith(_JOIN + " WHERE U.USERNAME = %S"):
             assert params is not None and len(params) == 1
-            email = params[0]
-            matches = []
-            for user in working_users.values():
-                if user["EMAIL"] == email:
-                    cust = (
-                        working_customers.get(user["CUSTOMER_ID"])
-                        if user["CUSTOMER_ID"] is not None
-                        else None
-                    )
-                    matches.append(
-                        (
-                            user["USER_ID"],
-                            user["EMAIL"],
-                            user["PASSWORD_HASH"],
-                            user["ROLE"],
-                            user["CUSTOMER_ID"],
-                            cust["FIRST_NAME"] if cust else None,
-                            cust["LAST_NAME"] if cust else None,
-                            cust["PHONE"] if cust else None,
-                            cust["ADDRESS"] if cust else None,
-                        )
-                    )
-            self._rows = matches
+            self._rows = [
+                self._user_row(u) for u in tx["users"].values() if u["USERNAME"] == params[0]
+            ]
             return
 
-        if "FROM ADH_USER U LEFT JOIN ADH_CUSTOMER C ON U.CUSTOMER_ID = C.CUSTOMER_ID WHERE U.USER_ID = %S" in normalized_sql:
+        if normalized.endswith(_JOIN + " WHERE U.USER_ID = %S"):
             assert params is not None and len(params) == 1
-            user = working_users.get(int(params[0]))
-            if user is None:
-                self._rows = []
-            else:
-                cust = (
-                    working_customers.get(user["CUSTOMER_ID"])
-                    if user["CUSTOMER_ID"] is not None
-                    else None
-                )
-                self._rows = [
-                    (
-                        user["USER_ID"],
-                        user["EMAIL"],
-                        user["ROLE"],
-                        user["CUSTOMER_ID"],
-                        cust["FIRST_NAME"] if cust else None,
-                        cust["LAST_NAME"] if cust else None,
-                        cust["PHONE"] if cust else None,
-                        cust["ADDRESS"] if cust else None,
-                    )
-                ]
+            user = tx["users"].get(int(params[0]))
+            self._rows = [self._user_row(user)] if user else []
+            return
+
+        if normalized == "UPDATE ADH_USER_ACCOUNT SET LAST_LOGIN_AT = NOW() WHERE USER_ID = %S":
+            assert params is not None and len(params) == 1
+            user = tx["users"].get(int(params[0]))
+            if user:
+                user["LAST_LOGIN_AT"] = "now"
             return
 
         raise AssertionError(f"Unexpected SQL executed in fake DB: {sql}")
 
     def fetchone(self) -> tuple[Any, ...] | None:
-        if not self._rows:
-            return None
-        return self._rows.pop(0)
+        return self._rows.pop(0) if self._rows else None
 
     def fetchall(self) -> list[tuple[Any, ...]]:
         rows = list(self._rows)
@@ -147,26 +132,17 @@ class FakeMySQLConnection:
         self.db = db
         self.autocommit = True
         self.closed = False
-        self._tx_customers = deepcopy(db.customers)
-        self._tx_users = deepcopy(db.users)
-        self._next_customer_id = db.next_customer_id
-        self._next_user_id = db.next_user_id
+        self.tx = deepcopy(db.state)
 
     def cursor(self, prepared: bool = False) -> FakePreparedCursor:
         return FakePreparedCursor(self, prepared=prepared)
 
     def commit(self) -> None:
-        self.db.customers = deepcopy(self._tx_customers)
-        self.db.users = deepcopy(self._tx_users)
-        self.db.next_customer_id = self._next_customer_id
-        self.db.next_user_id = self._next_user_id
+        self.db.state = deepcopy(self.tx)
         self.db.commits += 1
 
     def rollback(self) -> None:
-        self._tx_customers = deepcopy(self.db.customers)
-        self._tx_users = deepcopy(self.db.users)
-        self._next_customer_id = self.db.next_customer_id
-        self._next_user_id = self.db.next_user_id
+        self.tx = deepcopy(self.db.state)
         self.db.rollbacks += 1
 
     def close(self) -> None:
@@ -175,13 +151,28 @@ class FakeMySQLConnection:
 
 class FakeAuthDatabase:
     def __init__(self) -> None:
-        self.customers: dict[int, dict[str, Any]] = {}
-        self.users: dict[int, dict[str, Any]] = {}
-        self.next_customer_id = 1
-        self.next_user_id = 1
+        self.state: dict[str, Any] = {
+            "groups": set(),
+            "customers": {},
+            "users": {},
+            "next": {"group": 1, "customer": 1, "user": 1},
+        }
         self.commits = 0
         self.rollbacks = 0
         self.executed_queries: list[tuple[str, tuple[Any, ...] | None, bool]] = []
+
+    # Handy views for assertions.
+    @property
+    def groups(self) -> set[int]:
+        return self.state["groups"]
+
+    @property
+    def customers(self) -> dict[int, dict[str, Any]]:
+        return self.state["customers"]
+
+    @property
+    def users(self) -> dict[int, dict[str, Any]]:
+        return self.state["users"]
 
     def connect(self) -> FakeMySQLConnection:
         return FakeMySQLConnection(self)
@@ -189,41 +180,57 @@ class FakeAuthDatabase:
     def seed_customer(
         self,
         *,
-        first_name: str,
-        last_name: str,
-        email: str,
-        phone: str,
-        address: str,
+        username: str,
         password_hash: str,
+        first_name: str = "Test",
+        last_name: str = "Customer",
+        email: str = "test@example.com",
+        phone: str = "212-555-0100",
     ) -> tuple[int, int]:
-        customer_id = self.next_customer_id
-        self.next_customer_id += 1
+        nxt = self.state["next"]
+        group_id = nxt["group"]
+        nxt["group"] += 1
+        self.groups.add(group_id)
+        customer_id = nxt["customer"]
+        nxt["customer"] += 1
         self.customers[customer_id] = {
             "CUSTOMER_ID": customer_id,
-            "FIRST_NAME": first_name,
-            "LAST_NAME": last_name,
+            "F_NAME": first_name,
+            "L_NAME": last_name,
+            "DOB": date(1990, 1, 1),
+            "STREET": "1 Pier Plaza",
+            "CITY": "New York",
+            "STATE": "NY",
+            "ZIPCODE": "10001",
+            "COUNTRY": "USA",
+            "GENDER": None,
+            "NATIONALITY": "American",
+            "EMAIL": email,
             "PHONE": phone,
-            "ADDRESS": address,
+            "GROUP_ID": group_id,
         }
-        user_id = self.next_user_id
-        self.next_user_id += 1
+        user_id = nxt["user"]
+        nxt["user"] += 1
         self.users[user_id] = {
             "USER_ID": user_id,
-            "EMAIL": email.strip().lower(),
+            "USERNAME": username,
             "PASSWORD_HASH": password_hash,
-            "ROLE": "C",
+            "ROLE": "CUSTOMER",
             "CUSTOMER_ID": customer_id,
+            "LAST_LOGIN_AT": None,
         }
         return customer_id, user_id
 
-    def seed_employee(self, *, email: str, password_hash: str) -> int:
-        user_id = self.next_user_id
-        self.next_user_id += 1
+    def seed_admin(self, *, username: str, password_hash: str) -> int:
+        nxt = self.state["next"]
+        user_id = nxt["user"]
+        nxt["user"] += 1
         self.users[user_id] = {
             "USER_ID": user_id,
-            "EMAIL": email.strip().lower(),
+            "USERNAME": username,
             "PASSWORD_HASH": password_hash,
-            "ROLE": "E",
+            "ROLE": "ADMIN",
             "CUSTOMER_ID": None,
+            "LAST_LOGIN_AT": None,
         }
         return user_id

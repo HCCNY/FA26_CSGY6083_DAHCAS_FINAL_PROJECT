@@ -601,7 +601,8 @@ h1 {
   font-weight: 600;
 }
 
-.form-group input {
+.form-group input,
+.form-group select {
   width: 100%;
   min-height: 42px;
   padding: 10px 12px;
@@ -613,7 +614,8 @@ h1 {
   background: #ffffff;
 }
 
-.form-group input:focus {
+.form-group input:focus,
+.form-group select:focus {
   outline: 2px solid #155eef;
   outline-offset: 1px;
   border-color: #155eef;

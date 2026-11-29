@@ -1,171 +1,135 @@
-"""Unit tests for prepared statements, transaction rollbacks, and safe schema reconciliation."""
+"""Unit tests: prepared statements and all-or-nothing (transactional) registration."""
 
+from datetime import date
 from unittest.mock import MagicMock, patch
 
 import mysql.connector
 import pytest
 
-from app.core.security import hash_password
-from app.database.schema import SchemaConflictError, initialize_auth_schema
+from app.core.security import RegistrationData, hash_password
 from app.repositories.user_repository import (
-    DuplicateEmailError,
-    get_user_by_email,
+    DuplicateUsernameError,
+    get_user_by_username,
     register_customer,
 )
 
+DATA = RegistrationData(
+    username="grace.hopper",
+    first_name="Grace",
+    last_name="Hopper",
+    dob=date(1985, 12, 9),
+    street="100 Ocean Ave",
+    city="New York",
+    state="NY",
+    zipcode="10001",
+    country="USA",
+    gender=None,
+    nationality="American",
+    email="grace@example.com",
+    phone="212-555-0100",
+    password="ValidPass123!",
+)
 
-def _build_mock_connection():
-    mock_conn = MagicMock()
-    mock_cursor = MagicMock()
-    mock_conn.cursor.return_value = mock_cursor
-    return mock_conn, mock_cursor
+
+def _mock_connection(fail_on: str | None = None, error: Exception | None = None):
+    """A MagicMock connection whose cursor hands out ids and can fail on one table."""
+    conn = MagicMock()
+    cursor = MagicMock()
+    conn.cursor.return_value = cursor
+    cursor.fetchone.return_value = None  # username is free
+
+    def execute(sql, params=None):
+        text = " ".join(sql.split()).upper()
+        if fail_on and fail_on in text:
+            raise error
+        if "INSERT INTO ADH_GROUP" in text:
+            cursor.lastrowid = 11
+        elif "INSERT INTO ADH_CUSTOMER" in text:
+            cursor.lastrowid = 42
+        elif "INSERT INTO ADH_USER_ACCOUNT" in text:
+            cursor.lastrowid = 7
+
+    cursor.execute.side_effect = execute
+    return conn, cursor
 
 
 @patch("app.database.session.get_connection")
-def test_register_customer_uses_prepared_cursor_and_commits(mock_get_connection):
-    mock_conn, mock_cursor = _build_mock_connection()
-    mock_get_connection.return_value = mock_conn
-    mock_cursor.fetchone.return_value = None
-    type(mock_cursor).lastrowid = property(
-        lambda self: getattr(self, "_ids", [42, 7]).pop(0)
+def test_register_customer_uses_one_prepared_transaction_and_commits(mock_get_connection):
+    conn, cursor = _mock_connection()
+    mock_get_connection.return_value = conn
+
+    user = register_customer(DATA, hash_password("ValidPass123!"))
+
+    assert (user.group_id, user.customer_id, user.user_id) == (11, 42, 7)
+    assert user.role == "CUSTOMER"
+    conn.cursor.assert_called_once_with(prepared=True)
+    assert conn.autocommit is False
+    conn.commit.assert_called_once()
+    conn.rollback.assert_not_called()
+    cursor.close.assert_called_once()
+    conn.close.assert_called_once()
+    # Order matters: group first, then customer (needs group id), then login (needs customer id).
+    tables = [" ".join(c.args[0].split()).upper() for c in cursor.execute.call_args_list]
+    assert "ADH_GROUP" in tables[1]
+    assert "ADH_CUSTOMER" in tables[2]
+    assert "ADH_USER_ACCOUNT" in tables[3]
+
+
+@patch("app.database.session.get_connection")
+def test_register_customer_rolls_everything_back_when_the_login_insert_fails(mock_get_connection):
+    conn, cursor = _mock_connection(
+        fail_on="INSERT INTO ADH_USER_ACCOUNT",
+        error=mysql.connector.DatabaseError("Simulated login insert failure"),
     )
-    mock_cursor._ids = [42, 7]
+    mock_get_connection.return_value = conn
 
-    user = register_customer(
-        first_name="Grace",
-        last_name="Hopper",
-        email="grace@example.com",
-        phone="212-555-0100",
-        address="100 Ocean Ave, NY",
-        password_hash=hash_password("ValidPass123!"),
+    with pytest.raises(mysql.connector.DatabaseError, match="Simulated login"):
+        register_customer(DATA, hash_password("ValidPass123!"))
+
+    conn.commit.assert_not_called()
+    conn.rollback.assert_called_once()
+    cursor.close.assert_called_once()
+    conn.close.assert_called_once()
+
+
+@patch("app.database.session.get_connection")
+def test_register_customer_turns_a_duplicate_username_race_into_a_clear_error(mock_get_connection):
+    conn, _ = _mock_connection(
+        fail_on="INSERT INTO ADH_USER_ACCOUNT",
+        error=mysql.connector.IntegrityError(msg="Duplicate entry", errno=1062),
     )
+    mock_get_connection.return_value = conn
 
-    assert user.customer_id == 42
-    assert user.user_id == 7
-    assert user.role == "C"
-    mock_conn.cursor.assert_called_once_with(prepared=True)
-    assert mock_conn.autocommit is False
-    mock_conn.commit.assert_called_once()
-    mock_conn.rollback.assert_not_called()
-    mock_cursor.close.assert_called_once()
-    mock_conn.close.assert_called_once()
+    with pytest.raises(DuplicateUsernameError):
+        register_customer(DATA, hash_password("ValidPass123!"))
+
+    conn.commit.assert_not_called()
+    conn.rollback.assert_called_once()
 
 
 @patch("app.database.session.get_connection")
-def test_register_customer_rolls_back_when_adh_user_insert_fails(mock_get_connection):
-    mock_conn, mock_cursor = _build_mock_connection()
-    mock_get_connection.return_value = mock_conn
-    mock_cursor.fetchone.return_value = None
-    mock_cursor.lastrowid = 101
+def test_register_customer_stops_before_inserting_when_username_exists(mock_get_connection):
+    conn, cursor = _mock_connection()
+    cursor.fetchone.return_value = (5,)  # username already used
+    mock_get_connection.return_value = conn
 
-    call_count = {"n": 0}
+    with pytest.raises(DuplicateUsernameError):
+        register_customer(DATA, hash_password("ValidPass123!"))
 
-    def execute_side_effect(sql, params=None):
-        call_count["n"] += 1
-        if call_count["n"] == 3:
-            raise mysql.connector.DatabaseError("Simulated ADH_USER insert failure")
-
-    mock_cursor.execute.side_effect = execute_side_effect
-
-    with pytest.raises(mysql.connector.DatabaseError, match="Simulated ADH_USER"):
-        register_customer(
-            first_name="Alan",
-            last_name="Turing",
-            email="alan@example.com",
-            phone="212-555-0101",
-            address="10 Bletchley Park",
-            password_hash=hash_password("ValidPass123!"),
-        )
-
-    mock_conn.cursor.assert_called_once_with(prepared=True)
-    mock_conn.commit.assert_not_called()
-    mock_conn.rollback.assert_called_once()
-    mock_cursor.close.assert_called_once()
-    mock_conn.close.assert_called_once()
-
-
-@patch("app.database.session.get_connection")
-def test_register_customer_rolls_back_on_duplicate_email_integrity_error(
-    mock_get_connection,
-):
-    mock_conn, mock_cursor = _build_mock_connection()
-    mock_get_connection.return_value = mock_conn
-    mock_cursor.fetchone.return_value = None
-    mock_cursor.lastrowid = 55
-
-    call_count = {"n": 0}
-
-    def execute_side_effect(sql, params=None):
-        call_count["n"] += 1
-        if call_count["n"] == 3:
-            raise mysql.connector.IntegrityError(msg="Duplicate entry", errno=1062)
-
-    mock_cursor.execute.side_effect = execute_side_effect
-
-    with pytest.raises(DuplicateEmailError):
-        register_customer(
-            first_name="Race",
-            last_name="Condition",
-            email="race@example.com",
-            phone="212-555-0199",
-            address="1 Harbor Way",
-            password_hash=hash_password("ValidPass123!"),
-        )
-
-    mock_conn.commit.assert_not_called()
-    mock_conn.rollback.assert_called_once()
+    assert cursor.execute.call_count == 1  # only the SELECT ran
+    conn.commit.assert_not_called()
 
 
 @patch("app.database.session.get_connection")
 def test_sql_injection_payload_passed_as_bound_parameter(mock_get_connection):
-    mock_conn, mock_cursor = _build_mock_connection()
-    mock_get_connection.return_value = mock_conn
-    mock_cursor.fetchone.return_value = None
+    conn, cursor = _mock_connection()
+    mock_get_connection.return_value = conn
 
     payload = "' OR '1'='1' -- "
-    assert get_user_by_email(payload) is None
+    assert get_user_by_username(payload) is None
 
-    mock_conn.cursor.assert_called_once_with(prepared=True)
-    executed_sql, executed_params = mock_cursor.execute.call_args.args
+    conn.cursor.assert_called_once_with(prepared=True)
+    executed_sql, executed_params = cursor.execute.call_args.args
     assert "%s" in executed_sql
     assert payload not in executed_sql
     assert executed_params == (payload.strip().lower(),)
-
-
-def test_initialize_auth_schema_creates_missing_tables():
-    mock_conn = MagicMock()
-    inspect_cursor = MagicMock()
-    ddl_cursor = MagicMock()
-    mock_conn.cursor.side_effect = [inspect_cursor, ddl_cursor]
-
-    # SELECT DATABASE(), engine for ADH_CUSTOMER (None), engine for ADH_USER (None)
-    inspect_cursor.fetchone.side_effect = [("da2410hc4288as23663",), None, None]
-
-    report, created = initialize_auth_schema(connection=mock_conn)
-
-    assert report.database == "da2410hc4288as23663"
-    assert report.is_compatible is True
-    assert created == ["ADH_CUSTOMER", "ADH_USER"]
-    assert ddl_cursor.execute.call_count == 2
-    mock_conn.commit.assert_called_once()
-
-
-def test_initialize_auth_schema_stops_on_incompatible_existing_table():
-    mock_conn = MagicMock()
-    inspect_cursor = MagicMock()
-    mock_conn.cursor.return_value = inspect_cursor
-
-    # SELECT DATABASE(), engine for ADH_CUSTOMER (MyISAM - incompatible), engine for ADH_USER (None)
-    inspect_cursor.fetchone.side_effect = [("da2410hc4288as23663",), ("MyISAM",), None]
-    # Existing ADH_CUSTOMER missing required columns
-    inspect_cursor.fetchall.return_value = [
-        ("CUSTOMER_ID", "int", "NO", None, "PRI", "auto_increment"),
-        ("FULL_NAME", "varchar", "NO", None, "", ""),
-    ]
-
-    with pytest.raises(SchemaConflictError) as exc_info:
-        initialize_auth_schema(connection=mock_conn)
-
-    assert any("MyISAM" in conflict for conflict in exc_info.value.conflicts)
-    assert any("missing required columns" in conflict for conflict in exc_info.value.conflicts)
-    mock_conn.commit.assert_not_called()
