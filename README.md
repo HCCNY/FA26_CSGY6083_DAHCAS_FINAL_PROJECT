@@ -208,6 +208,41 @@ These are for the local demo only. Customers under 18 have no login.
 - `GET /health`: confirms the API is running.
 - `GET /health/mysql`: confirms the API can reach the database.
 
+### Payments
+
+A booking is an invoice: it can be paid in several parts, and a payment is
+accepted only while money is still owed.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `GET` | `/booking_payments/{booking_id}` | What the booking costs, what has been paid, the balance, and every payment made. Customers see their own group's bookings; admins see all. |
+| `POST` | `/make_payment` | Pay toward a booking. JSON body: `booking_id`, `payment_amount`, `payment_method`. |
+
+`payment_method` must be one of: Credit Card, Debit Card, Apple Pay, PayPal,
+Gift Card, Bank Transfer.
+
+How the amount owed is worked out (one function, `app/repositories/payment_repository.py`):
+
+    nights           = END_DATE - START_DATE of the booking's trip
+    stateroom charge = nights x STATEROOM_PRICE_PER_NIGHT
+    package charge   = each package a customer on the booking bought,
+                       RATE x nights if priced per night ('N'), or RATE once if per trip ('T')
+    total due        = stateroom charge + package charge
+    balance          = total due - payments already made
+
+Each payment runs in one transaction that locks the booking row with
+`SELECT ... FOR UPDATE` before checking the balance, so two people paying at the
+same moment cannot both pass the check and overpay. Bookings are always locked
+in the same order, and a deadlock (MySQL error 1213) is retried once.
+
+To see that for yourself:
+
+    python scripts/demo_concurrent_payments.py
+
+Two threads try to pay the whole balance at the same instant; exactly one
+succeeds. It writes real rows, so run `python -m app.database.init_db --reset`
+afterwards to put the dummy data back.
+
 ### Cruise ships
 
 | Method | Route | Description |

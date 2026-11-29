@@ -1,0 +1,11 @@
+Booking 1030
+  7 nights, stateroom 6993.00, packages 0.00
+  total due 6993.00, paid so far 0.00, balance 6993.00
+
+Two threads will each try to pay the full balance of 6993.00 at once.
+
+  Shopper A: PAID 6993.00. Balance is now 0.00.
+  Shopper B: REFUSED: This booking is already paid in full.
+
+After both: paid 6993.00 of 6993.00, balance 0.00
+Exactly one payment went through, as it should.

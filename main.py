@@ -22,7 +22,7 @@ from app.core.config import get_session_settings
 load_dotenv()
 
 _DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
-_NO_STORE_PREFIXES = ("/login", "/register", "/logout", "/auth", "/api/admin", "/dashboard", "/admin")
+_NO_STORE_PREFIXES = ("/login", "/register", "/logout", "/auth", "/api/admin", "/dashboard", "/admin", "/make_payment", "/booking_payments")
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
