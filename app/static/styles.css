@@ -54,6 +54,7 @@ body {
 .site-header .navigation .button-light {
   border-color: rgb(255 255 255 / 65%);
   background: transparent;
+  color: #ffffff;
 }
 
 .site-header .navigation .button-light:hover {
@@ -95,6 +96,12 @@ body {
 .button-light {
   background: #ffffff;
   color: #155eef;
+}
+
+/* Disabled buttons, e.g. booking before login exists. */
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .button-light:hover {
