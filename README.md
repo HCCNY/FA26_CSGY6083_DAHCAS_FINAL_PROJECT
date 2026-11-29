@@ -215,6 +215,8 @@ accepted only while money is still owed.
 
 | Method | Route | Description |
 | --- | --- | --- |
+| `GET` | `/my-bookings` | The page a customer uses: every booking of their group, what is owed, and a Pay form. Admins see all bookings. |
+| `POST` | `/my-bookings/pay` | The Pay form on that page. Protected with a CSRF token. |
 | `GET` | `/booking_payments/{booking_id}` | What the booking costs, what has been paid, the balance, and every payment made. Customers see their own group's bookings; admins see all. |
 | `POST` | `/make_payment` | Pay toward a booking. JSON body: `booking_id`, `payment_amount`, `payment_method`. |
 

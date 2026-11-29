@@ -288,3 +288,63 @@ def add_payment(
             return _summarize(cursor, booking_id, booking, with_list=True)
 
     return _retry_on_deadlock(operation)
+
+
+# --- listing bookings for the payments page ---------------------------------
+
+_SELECT_GROUP_BOOKINGS = """
+    SELECT b.BOOKING_ID, t.START_DATE, t.END_DATE, s.SHIP_NAME
+    FROM ADH_BOOKING b
+    JOIN ADH_TRIP t ON t.TRIP_ID = b.TRIP_ID
+    JOIN ADH_CRUISE_SHIP s ON s.SHIP_ID = t.SHIP_ID
+    WHERE b.GROUP_ID = %s
+    ORDER BY t.START_DATE, b.BOOKING_ID
+"""
+
+_SELECT_ALL_BOOKINGS = """
+    SELECT b.BOOKING_ID, t.START_DATE, t.END_DATE, s.SHIP_NAME
+    FROM ADH_BOOKING b
+    JOIN ADH_TRIP t ON t.TRIP_ID = b.TRIP_ID
+    JOIN ADH_CRUISE_SHIP s ON s.SHIP_ID = t.SHIP_ID
+    ORDER BY t.START_DATE, b.BOOKING_ID
+"""
+
+
+@dataclass(frozen=True)
+class BookingLine:
+    """One row on the payments page: the trip, plus what is owed on it."""
+
+    booking_id: int
+    start_date: date
+    end_date: date
+    ship_name: str
+    payments: BookingPayments
+
+
+def list_bookings(group_id: int | None) -> list[BookingLine]:
+    """Bookings for one travel group, or every booking when group_id is None (admin)."""
+    with db_cursor() as cursor:
+        if group_id is None:
+            cursor.execute(_SELECT_ALL_BOOKINGS, ())
+        else:
+            cursor.execute(_SELECT_GROUP_BOOKINGS, (int(group_id),))
+        rows = [
+            (
+                int(r[0]),
+                r[1],
+                r[2],
+                str(decode_db_value(r[3])),
+            )
+            for r in cursor.fetchall()
+        ]
+
+    return [
+        BookingLine(
+            booking_id=booking_id,
+            start_date=start_date,
+            end_date=end_date,
+            ship_name=ship_name,
+            payments=get_booking_payments(booking_id),
+        )
+        for booking_id, start_date, end_date, ship_name in rows
+    ]

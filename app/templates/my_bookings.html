@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}My Bookings | ADH Cruises{% endblock %}
+
+{% block content %}
+<main class="bookings-page">
+  <h1 class="page-title">
+    {% if current_user.is_admin %}All bookings{% else %}My bookings{% endif %}
+  </h1>
+
+  {% if paid %}
+    <div class="alert alert-success" role="status">{{ paid }}</div>
+  {% endif %}
+  {% if error %}
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  {% if not bookings %}
+    <section class="booking-card">
+      <h2>No bookings yet</h2>
+      <p>When your group books a cruise, it will appear here with what is left to pay.</p>
+      <p><a class="button button-primary" href="/book-cruise">Book a cruise</a></p>
+    </section>
+  {% endif %}
+
+  {% for line in bookings %}
+    <section class="booking-card">
+      <h2>Booking {{ line.booking_id }} &middot; {{ line.ship_name }}</h2>
+      <p class="booking-dates">
+        {{ line.start_date }} to {{ line.end_date }} ({{ line.payments.nights }} nights)
+      </p>
+
+      <dl class="profile-list">
+        <div class="profile-item">
+          <dt>Stateroom</dt><dd>${{ line.payments.stateroom_charge }}</dd>
+        </div>
+        <div class="profile-item">
+          <dt>Packages</dt><dd>${{ line.payments.package_charge }}</dd>
+        </div>
+        <div class="profile-item">
+          <dt>Total due</dt><dd>${{ line.payments.total_due }}</dd>
+        </div>
+        <div class="profile-item">
+          <dt>Paid so far</dt><dd>${{ line.payments.total_paid }}</dd>
+        </div>
+        <div class="profile-item">
+          <dt>Balance</dt><dd><strong>${{ line.payments.balance }}</strong></dd>
+        </div>
+      </dl>
+
+      {% if line.payments.payments %}
+        <h3 class="payments-heading">Payments made</h3>
+        <ul class="payment-list">
+          {% for payment in line.payments.payments %}
+            <li>{{ payment.payment_date }} &middot; ${{ payment.payment_amount }}
+                &middot; {{ payment.payment_method }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+
+      {% if line.payments.balance > 0 %}
+        <form class="pay-form" method="post" action="/my-bookings/pay">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="booking_id" value="{{ line.booking_id }}" />
+
+          <div class="form-group">
+            <label for="amount-{{ line.booking_id }}">Amount to pay</label>
+            <input id="amount-{{ line.booking_id }}" name="payment_amount" type="text"
+                   inputmode="decimal" required
+                   value="{{ line.payments.balance }}" />
+          </div>
+
+          <div class="form-group">
+            <label for="method-{{ line.booking_id }}">Payment method</label>
+            <select id="method-{{ line.booking_id }}" name="payment_method" required>
+              {% for method in methods %}
+                <option value="{{ method }}">{{ method }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <button class="button button-primary" type="submit">Pay now</button>
+        </form>
+      {% else %}
+        <p class="paid-in-full">Paid in full.</p>
+      {% endif %}
+    </section>
+  {% endfor %}
+</main>
+{% endblock %}

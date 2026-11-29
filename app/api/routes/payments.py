@@ -1,12 +1,16 @@
 """Payment API endpoints: pay toward a booking and see what is left to pay."""
 
 from decimal import Decimal, InvalidOperation
+from urllib.parse import quote_plus
 
 import mysql.connector
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from app.dependencies.auth import require_authenticated
+from app.core.security import get_or_create_csrf_token, verify_csrf_token
+from app.core.templates import templates
+from app.dependencies.auth import get_current_user, require_authenticated
 from app.repositories.payment_repository import (
     PAYMENT_METHODS,
     BookingNotFoundError,
@@ -14,6 +18,7 @@ from app.repositories.payment_repository import (
     PaymentRejectedError,
     add_payment,
     get_booking_payments,
+    list_bookings,
 )
 from app.repositories.user_repository import AuthenticatedUser
 
@@ -109,3 +114,97 @@ def make_payment(
         ) from exc
 
     return updated.as_dict()
+
+
+# --- the page a customer actually uses --------------------------------------
+
+
+@router.get("/my-bookings", response_class=HTMLResponse, include_in_schema=False)
+def my_bookings_page(
+    request: Request,
+    paid: str | None = None,
+    error: str | None = None,
+    current_user: AuthenticatedUser | None = Depends(get_current_user),
+):
+    """Every booking this customer's group has, with what is still owed on it."""
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    # An admin has no travel group of their own, so they see every booking.
+    group_id = None if current_user.is_admin else current_user.group_id
+
+    try:
+        bookings = list_bookings(group_id)
+        load_error = None
+    except (mysql.connector.Error, KeyError, ValueError, InvalidOperation):
+        bookings = []
+        load_error = "Could not load your bookings. Is MySQL running?"
+
+    return templates.TemplateResponse(
+        request=request,
+        name="my_bookings.html",
+        context={
+            "current_user": current_user,
+            "csrf_token": get_or_create_csrf_token(request),
+            "bookings": bookings,
+            "methods": PAYMENT_METHODS,
+            "paid": paid,
+            "error": error or load_error,
+        },
+    )
+
+
+@router.post("/my-bookings/pay", include_in_schema=False)
+def pay_from_page(
+    request: Request,
+    booking_id: int = Form(...),
+    payment_amount: str = Form(default=""),
+    payment_method: str = Form(default=""),
+    csrf_token: str = Form(default=""),
+    current_user: AuthenticatedUser | None = Depends(get_current_user),
+):
+    """Handle the Pay form. Same rules as the API, just with pages instead of JSON."""
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    if not verify_csrf_token(request, csrf_token):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid or missing CSRF token.",
+        )
+
+    def back(**params: str) -> RedirectResponse:
+        query = "&".join(f"{key}={quote_plus(value)}" for key, value in params.items())
+        return RedirectResponse(
+            url=f"/my-bookings?{query}", status_code=status.HTTP_303_SEE_OTHER
+        )
+
+    try:
+        amount = Decimal(payment_amount.strip())
+    except (InvalidOperation, AttributeError):
+        return back(error="Enter a payment amount, for example 250.00")
+
+    try:
+        summary = get_booking_payments(booking_id)
+    except BookingNotFoundError:
+        return back(error=f"No booking with id {booking_id}.")
+    except (mysql.connector.Error, KeyError, ValueError, InvalidOperation):
+        return back(error="Could not reach the database. Is MySQL running?")
+
+    _check_may_see_booking(current_user, summary)
+
+    try:
+        after = add_payment(
+            booking_id=booking_id, amount=amount, method=payment_method
+        )
+    except PaymentRejectedError as exc:
+        return back(error=str(exc))
+    except mysql.connector.DatabaseError:
+        return back(error="Could not save the payment. Please try again.")
+
+    # Report the amount we just took, not the last row in the list: payments are
+    # ordered by date, and an older booking can hold a payment dated later.
+    return back(
+        paid=f"Payment of ${amount:.2f} received for booking {booking_id}. "
+        f"Balance is now ${after.balance}."
+    )

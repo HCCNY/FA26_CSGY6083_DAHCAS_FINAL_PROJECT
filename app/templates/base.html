@@ -15,8 +15,9 @@
           <span class="nav-user">Signed in as {{ current_user.display_name }}</span>
           {% if current_user.is_admin %}
             <a class="button button-light" href="/admin/dashboard">Admin Dashboard</a>
+            <a class="button button-light" href="/my-bookings">All Bookings</a>
           {% else %}
-            <a class="button button-light" href="/dashboard">Manage My Trips</a>
+            <a class="button button-light" href="/my-bookings">My Bookings</a>
           {% endif %}
           <form class="inline-form" method="post" action="/logout">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
