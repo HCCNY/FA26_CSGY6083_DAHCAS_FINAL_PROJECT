@@ -237,6 +237,12 @@ Each payment runs in one transaction that locks the booking row with
 same moment cannot both pass the check and overpay. Bookings are always locked
 in the same order, and a deadlock (MySQL error 1213) is retried once.
 
+Extras in the database itself (see `docs/database.md`): `ADH_TRANSACTION_HISTORY`
+is an audit table filled by triggers whenever a payment is added, changed or
+deleted; `ADH_BOOKING_TOTAL_DUE()` is a stored function with the total-due
+formula above; `ADH_MAKE_PAYMENT()` is a stored procedure that makes a payment
+as one transaction. Try them with `sql/demo_extra_credit.sql`.
+
 To see that for yourself:
 
     python scripts/demo_concurrent_payments.py

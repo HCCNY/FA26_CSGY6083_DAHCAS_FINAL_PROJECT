@@ -432,6 +432,43 @@ A payment toward a booking; a booking can be paid in several parts.
 - `PAYMENT_METHOD` is `Credit Card`, `Debit Card`, `Apple Pay`, `PayPal`, `Gift Card` or `Bank Transfer`.
 - `PAYMENT_DATE` is on or after the booking's `INVOICE_DATE` (trigger). Payments after the trip has ended are allowed.
 
+### ADH_TRANSACTION_HISTORY
+
+An audit trail of payments. Triggers on `ADH_TRANSACTION` copy a row here every
+time a payment is added, changed or deleted. It has no foreign keys, so history
+is kept even if the original payment or booking is later removed.
+
+| Column | Type | Null? | Key | Description |
+| --- | --- | --- | --- | --- |
+| `HISTORY_ID` | INT | No | PK | History row ID |
+| `ACTION` | VARCHAR(6) | No |  | `INSERT`, `UPDATE` or `DELETE` |
+| `CHANGED_AT` | DATETIME | No |  | When the change happened (default: now) |
+| `CHANGED_BY` | VARCHAR(100) | No |  | Database user who made the change |
+| `TRANSACTION_ID` | INT | No |  | The payment that changed |
+| `BOOKING_ID` | INT | No |  | Its booking |
+| `PAYMENT_DATE` | DATE | No |  | Payment date |
+| `PAYMENT_AMOUNT` | DECIMAL(9,2) | No |  | Payment amount |
+| `PAYMENT_METHOD` | VARCHAR(30) | No |  | Payment method |
+
+`INSERT` rows hold the new payment; `UPDATE` and `DELETE` rows hold the payment as it
+was before the change.
+
+### Stored function and procedure
+
+- `ADH_BOOKING_TOTAL_DUE(booking_id)` returns what a booking costs: stateroom
+  (price per night x nights) plus packages (per-night packages x nights,
+  per-trip packages once). It returns NULL if the booking does not exist.
+- `ADH_MAKE_PAYMENT(booking_id, amount, method, OUT new_balance)` makes a payment
+  as one transaction: it locks the booking row (`SELECT ... FOR UPDATE`), refuses
+  a zero amount, an overpayment or an already-paid booking, inserts the payment,
+  and rolls everything back on any error.
+  Example: `CALL ADH_MAKE_PAYMENT(1030, 100.00, 'PayPal', @balance);`
+
+The web app makes payments from Python (`app/repositories/payment_repository.py`),
+which follows the same rules. The procedure is an extra, and is run from MySQL by
+the root user (the app's database user is not given EXECUTE permission).
+`sql/demo_extra_credit.sql` shows all of this step by step.
+
 ## Rules the Database Does Not Enforce
 
 CHECK constraints can only look at one row of one table, so rules that
@@ -558,7 +595,7 @@ adapted to this schema:
 | `ADH_STATEROOM_TYPE` | 12 | | `ADH_BOOKING` | 30 |
 | `ADH_STATEROOM` | 107 | | `ADH_PACKAGE_BOOKED` | 30 |
 | `ADH_ACTIVITY` | 13 | | `ADH_TRANSACTION` | 25 |
-| `ADH_SHIP_ACTIVITY` | 199 | | | |
+| `ADH_SHIP_ACTIVITY` | 199 | | `ADH_TRANSACTION_HISTORY` | 25 |
 
 Of the 30 bookings, 11 are paid in full, 9 are partly paid and 10 have no
 payments yet.
