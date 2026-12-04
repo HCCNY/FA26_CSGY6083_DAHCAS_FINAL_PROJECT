@@ -1,15 +1,43 @@
 {% extends "base.html" %}
 
-{% block title %}ADH Cruises | Plan your next cruise{% endblock %}
+{% block title %}ADH Cruises | Private voyages for member groups{% endblock %}
 
 {% block content %}
 <main class="homepage">
-  <h1>Start your holiday with ADH Cruises</h1>
-  <p><a class="button button-primary" href="/book-cruise">Book a cruise</a></p>
+  <p class="section-label">Private voyages for member groups</p>
+  <h1>Sail together, <em>in a class of your own.</em></h1>
+  <p class="homepage-lead">
+    Cruises for members and the people they travel with, booked together as one group.
+  </p>
+
+  <div class="homepage-actions">
+    <a class="button button-primary" href="/book-cruise">Explore upcoming voyages</a>
+    {% if current_user %}
+      <a class="button button-outline" href="/my-bookings">
+        {% if current_user.is_admin %}All bookings{% else %}My bookings{% endif %}
+      </a>
+    {% else %}
+      <a class="button button-outline" href="/login">Member sign in</a>
+    {% endif %}
+  </div>
+
   {% if current_user %}
-    <p class="homepage-subtitle">
-      Welcome back, {{ current_user.display_name }}.
-    </p>
+    <p class="homepage-subtitle">Welcome back, {{ current_user.display_name }}.</p>
   {% endif %}
+
+  <ol class="homepage-steps" aria-label="How booking works">
+    <li>
+      <h2>Choose a voyage</h2>
+      <p>Browse upcoming sailings, each with its route and price per night.</p>
+    </li>
+    <li>
+      <h2>Book for your group</h2>
+      <p>Pick one stateroom for your party and add packages for each traveler.</p>
+    </li>
+    <li>
+      <h2>Pay at your pace</h2>
+      <p>Pay all or part of the balance whenever you like, from My Bookings.</p>
+    </li>
+  </ol>
 </main>
 {% endblock %}

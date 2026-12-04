@@ -1,0 +1,117 @@
+{
+  "Aloha Tower Marketplace | Honolulu | HI | USA": {
+    "lat": 21.3067,
+    "lon": -157.8656,
+    "query": "Aloha Tower Marketplace, Honolulu, HI, USA"
+  },
+  "Cabo San Lucas Tender Pier | Cabo San Lucas | BS | Mexico": {
+    "lat": 22.8939,
+    "lon": -109.9201,
+    "query": "Cabo San Lucas, BS, Mexico"
+  },
+  "Cape Liberty Cruise Port | Bayonne | NJ | USA": {
+    "lat": 40.665,
+    "lon": -74.0725,
+    "query": "Cape Liberty Cruise Port, Bayonne, NJ, USA"
+  },
+  "Costa Maya Port | Mahahual | QR | Mexico": {
+    "lat": 18.7257,
+    "lon": -87.7072,
+    "query": "Mahahual, QR, Mexico"
+  },
+  "Cozumel Cruise Terminal | Cozumel | QR | Mexico": {
+    "lat": 20.5345,
+    "lon": -86.9384,
+    "query": "Cozumel, QR, Mexico"
+  },
+  "Ensenada Cruiseport Village | Ensenada | BC | Mexico": {
+    "lat": 31.7875,
+    "lon": -116.6003,
+    "query": "Ensenada, BC, Mexico"
+  },
+  "Flynn Cruiseport Boston | Boston | MA | USA": {
+    "lat": 42.3588,
+    "lon": -71.0578,
+    "query": "Boston, MA, USA"
+  },
+  "Havensight Cruise Dock | Charlotte Amalie | VI | US Virgin Islands": {
+    "lat": 18.3415,
+    "lon": -64.9335,
+    "query": "Charlotte Amalie, VI, US Virgin Islands"
+  },
+  "Juneau Cruise Terminal | Juneau | AK | USA": {
+    "lat": 58.302,
+    "lon": -134.4197,
+    "query": "Juneau, AK, USA"
+  },
+  "Ketchikan Cruise Berths | Ketchikan | AK | USA": {
+    "lat": 55.3431,
+    "lon": -131.6467,
+    "query": "Ketchikan, AK, USA"
+  },
+  "Port Canaveral | Cape Canaveral | FL | USA": {
+    "lat": 28.4151,
+    "lon": -80.6211,
+    "query": "Port Canaveral, Cape Canaveral, FL, USA"
+  },
+  "Port Everglades | Fort Lauderdale | FL | USA": {
+    "lat": 26.0969,
+    "lon": -80.1273,
+    "query": "Port Everglades, Fort Lauderdale, FL, USA"
+  },
+  "Port Tampa Bay | Tampa | FL | USA": {
+    "lat": 27.9499,
+    "lon": -82.4453,
+    "query": "Port Tampa Bay, Tampa, FL, USA"
+  },
+  "Port of Galveston | Galveston | TX | USA": {
+    "lat": 29.3071,
+    "lon": -94.8042,
+    "query": "Port of Galveston, Galveston, TX, USA"
+  },
+  "Port of Key West | Key West | FL | USA": {
+    "lat": 24.5647,
+    "lon": -81.7976,
+    "query": "Port of Key West, Key West, FL, USA"
+  },
+  "Port of New Orleans | New Orleans | LA | USA": {
+    "lat": 29.9372,
+    "lon": -90.0614,
+    "query": "Port of New Orleans, New Orleans, LA, USA"
+  },
+  "Port of San Diego | San Diego | CA | USA": {
+    "lat": 32.6205,
+    "lon": -117.1332,
+    "query": "Port of San Diego, San Diego, CA, USA"
+  },
+  "Port of San Juan | San Juan | PR | Puerto Rico": {
+    "lat": 18.4606,
+    "lon": -66.1163,
+    "query": "Port of San Juan, San Juan, PR, Puerto Rico"
+  },
+  "Port of Seattle Pier 91 | Seattle | WA | USA": {
+    "lat": 47.6038,
+    "lon": -122.3301,
+    "query": "Seattle, WA, USA"
+  },
+  "PortMiami | Miami | FL | USA": {
+    "lat": 25.7742,
+    "lon": -80.1936,
+    "query": "Miami, FL, USA"
+  },
+  "Puerto Vallarta Cruise Terminal | Puerto Vallarta | JA | Mexico": {
+    "lat": 20.6407,
+    "lon": -105.2203,
+    "query": "Puerto Vallarta, JA, Mexico"
+  },
+  "Skagway Railroad Dock | Skagway | AK | USA": {
+    "lat": 59.6226,
+    "lon": -135.4094,
+    "query": "Skagway, AK, USA"
+  },
+  "World Cruise Center | San Pedro | CA | USA": {
+    "lat": 33.7459,
+    "lon": -118.2772,
+    "query": "World Cruise Center, San Pedro, CA, USA"
+  }
+}
