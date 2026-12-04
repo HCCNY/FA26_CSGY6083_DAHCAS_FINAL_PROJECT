@@ -6,6 +6,8 @@ const tripMessage = document.querySelector("#trip-message");
 const listMessage = document.querySelector("#trip-list-message");
 const portStops = document.querySelector("#port-stops");
 const addStopButton = document.querySelector("#add-stop");
+const roomPrices = document.querySelector("#room-prices");
+const PRICE_PATTERN = /^\d{1,6}(\.\d{1,2})?$/;
 const submitButton = form.querySelector('button[type="submit"]');
 
 let ships = [];
@@ -20,6 +22,12 @@ async function requestJson(url, options) {
     throw new Error(detail);
   }
   return data;
+}
+
+// Today as "YYYY-MM-DD" in local time, to compare with START_DATE.
+function todayIso() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
 function formatDate(date) {
@@ -81,6 +89,62 @@ function addPortStop() {
   portStops.append(row);
 }
 
+// Room prices: one nightly price per kind of room on the chosen ship.
+function showRoomPricesMessage(text) {
+  const message = document.createElement("p");
+  message.className = "room-prices-empty";
+  message.textContent = text;
+  roomPrices.replaceChildren(message);
+}
+
+async function loadRoomTypes(shipId) {
+  if (!shipId) {
+    showRoomPricesMessage("Select a ship to set its room prices.");
+    return;
+  }
+  showRoomPricesMessage("Loading the ship's rooms...");
+  try {
+    const data = await requestJson(`/ship_room_types/${encodeURIComponent(shipId)}`);
+    if (shipSelect.value !== String(shipId)) return; // the ship changed meanwhile
+    if (data.room_types.length === 0) {
+      showRoomPricesMessage("This ship has no staterooms yet, so nothing can be booked on it.");
+      return;
+    }
+    roomPrices.replaceChildren();
+    for (const type of data.room_types) {
+      const row = document.createElement("label");
+      row.className = "room-price-row";
+      const text = document.createElement("span");
+      text.className = "room-price-name";
+      const name = document.createElement("strong");
+      name.textContent = type.SR_TYPE_NAME;
+      const meta = document.createElement("span");
+      meta.textContent =
+        `${type.ROOMS} room${type.ROOMS === 1 ? "" : "s"} · ${type.NO_BEDS} bed${type.NO_BEDS === 1 ? "" : "s"}` +
+        ` · ${type.SIZE} sq ft${type.BALCONY ? " · balcony" : ""}`;
+      text.append(name, meta);
+      const field = document.createElement("span");
+      field.className = "room-price-field";
+      field.append("$");
+      const input = document.createElement("input");
+      input.className = "room-price-input";
+      input.inputMode = "decimal";
+      input.placeholder = "per night";
+      input.required = true;
+      input.dataset.typeId = type.SR_TYPE_ID;
+      input.dataset.typeName = type.SR_TYPE_NAME;
+      input.setAttribute("aria-label", `${type.SR_TYPE_NAME} price per night`);
+      field.append(input);
+      row.append(text, field);
+      roomPrices.append(row);
+    }
+  } catch (error) {
+    showRoomPricesMessage(`Couldn't load the ship's rooms: ${error.message}`);
+  }
+}
+
+shipSelect.addEventListener("change", () => loadRoomTypes(shipSelect.value));
+
 function normalizeDateTime(value) {
   return value.length === 16 ? `${value}:00` : value;
 }
@@ -140,7 +204,10 @@ function renderTrips(trips, stops) {
     const shipName = document.createElement("h3");
     shipName.textContent = name;
     const dates = document.createElement("p");
-    dates.textContent = `${formatDate(trip.START_DATE)} – ${formatDate(trip.END_DATE)}`;
+    const nights = Math.round(
+      (new Date(`${trip.END_DATE}T00:00:00`) - new Date(`${trip.START_DATE}T00:00:00`)) / 86400000);
+    dates.textContent =
+      `${formatDate(trip.START_DATE)} – ${formatDate(trip.END_DATE)} · ${nights} nights · Trip ${trip.TRIP_ID}`;
     const itinerary = document.createElement("ol");
     itinerary.className = "trip-itinerary";
     for (const stop of stops.filter((stop) => stop.TRIP_ID === trip.TRIP_ID)) {
@@ -170,7 +237,27 @@ function renderTrips(trips, stops) {
       }
     });
     details.append(shipName, dates, itinerary);
-    item.append(details, removeButton);
+
+    // Booking (trip-booking.js): only for trips that haven't sailed yet.
+    const actions = document.createElement("div");
+    actions.className = "trip-actions";
+    if (trip.START_DATE >= todayIso()) {
+      const bookButton = document.createElement("button");
+      bookButton.className = "button button-primary";
+      bookButton.type = "button";
+      bookButton.textContent = "Book for a group";
+      bookButton.setAttribute("aria-label", `Book ${name} trip ${trip.TRIP_ID} for a group`);
+      bookButton.addEventListener("click", () => window.openTripBooking(trip, name));
+      actions.append(bookButton);
+    } else {
+      const sailed = document.createElement("span");
+      sailed.className = "trip-status";
+      sailed.textContent = "Sailed";
+      actions.append(sailed);
+    }
+    actions.append(removeButton);
+    item.id = `trip-${trip.TRIP_ID}`;
+    item.append(details, actions);
     tripList.append(item);
   }
 }
@@ -213,6 +300,23 @@ form.addEventListener("submit", async (event) => {
     }
   }
 
+  const priceInputs = [...roomPrices.querySelectorAll(".room-price-input")];
+  if (priceInputs.length === 0) {
+    tripMessage.textContent = "This ship has no rooms to price yet, so the trip couldn't be booked.";
+    return;
+  }
+  const room_prices = [];
+  for (const input of priceInputs) {
+    const value = input.value.trim().replace(/[$,]/g, "");
+    if (!PRICE_PATTERN.test(value) || Number(value) <= 0) {
+      tripMessage.textContent =
+        `Enter a nightly price for ${input.dataset.typeName}, e.g. 225.00 (more than 0, at most 2 decimals).`;
+      input.focus();
+      return;
+    }
+    room_prices.push({ sr_type_id: Number(input.dataset.typeId), price_per_night: value });
+  }
+
   submitting = true;
   submitButton.disabled = true;
   tripMessage.textContent = "Saving trip...";
@@ -221,6 +325,7 @@ form.addEventListener("submit", async (event) => {
     start_date: start,
     end_date: end,
     port_stops: stops,
+    room_prices,
   };
   try {
     const result = await requestJson("/create_trip", {
@@ -231,6 +336,7 @@ form.addEventListener("submit", async (event) => {
     form.reset();
     portStops.replaceChildren();
     addPortStop();
+    showRoomPricesMessage("Select a ship to set its room prices.");
     try {
       const verified = await verifyPortStops(result.trip_id, stops);
       if (verified) {
@@ -250,6 +356,17 @@ form.addEventListener("submit", async (event) => {
     submitButton.disabled = false;
   }
 });
+
+// /admin/cruise-trips?book=12 opens the booking panel for trip 12
+// (the Book a cruise list links admins here).
+function openRequestedBooking() {
+  const tripId = Number(new URLSearchParams(window.location.search).get("book"));
+  const button = tripId ? document.querySelector(`#trip-${tripId} .button-primary`) : null;
+  if (button) {
+    button.scrollIntoView({ block: "center" });
+    button.click();
+  }
+}
 
 async function initialize() {
   tripMessage.textContent = "Loading ships and ports...";
@@ -274,6 +391,7 @@ async function initialize() {
       ? "Add at least one ship and one port before creating a trip."
       : "";
     await loadTrips();
+    openRequestedBooking();
   } catch (error) {
     tripMessage.textContent = `Couldn't load ships or ports: ${error.message}. Refresh the page to retry.`;
     listMessage.textContent = "Scheduled trips could not be loaded.";

@@ -20,7 +20,9 @@ AVAILABLE_TRIPS_SQL = """
         t.END_DATE,
         DATEDIFF(t.END_DATE, t.START_DATE) AS NIGHTS,
         s.SHIP_ID,
-        s.SHIP_NAME
+        s.SHIP_NAME,
+        (SELECT MIN(pr.PRICE_PER_NIGHT) FROM ADH_TRIP_ROOM_PRICE pr
+          WHERE pr.TRIP_ID = t.TRIP_ID) AS FROM_PRICE
     FROM ADH_TRIP t
     JOIN ADH_CRUISE_SHIP s ON s.SHIP_ID = t.SHIP_ID
     WHERE t.START_DATE >= CURDATE()
@@ -54,7 +56,8 @@ def get_available_trips() -> list[dict]:
     """Return every trip starting today or later, soonest first.
 
     Each trip is a dict with TRIP_ID, START_DATE, END_DATE, NIGHTS, SHIP_ID,
-    SHIP_NAME and PORT_STOPS (its stops in order, each with STOP_NO,
+    SHIP_NAME, FROM_PRICE (its cheapest room per night, or None if the trip has
+    no room prices yet) and PORT_STOPS (its stops in order, each with STOP_NO,
     PSTART_DATE, PEND_DATE, PORT_ID, PORT_NAME, CITY and COUNTRY). Returns an
     empty list when there are no upcoming trips. MySQL errors are raised to the
     caller.

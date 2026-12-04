@@ -6,23 +6,32 @@ Start the development server from the project root with:
 
 The API documentation is then at http://127.0.0.1:8000/docs.
 """
+import mimetypes
 from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.router import api_router
 from app.core.config import get_session_settings
+
+# Serve scripts and styles with the right type on every computer. On some
+# Windows machines the registry maps .js to text/plain, and with the
+# X-Content-Type-Options: nosniff header below the browser then refuses to run
+# the page's JavaScript (pages get stuck on "Loading...").
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
 
 # Load the MySQL settings from .env into the environment before anything
 # connects to the database.
 load_dotenv()
 
 _DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
-_NO_STORE_PREFIXES = ("/login", "/register", "/logout", "/auth", "/api/admin", "/dashboard", "/admin", "/make_payment", "/booking_payments", "/my-bookings")
+_NO_STORE_PREFIXES = ("/login", "/register", "/logout", "/auth", "/api/admin", "/dashboard", "/admin", "/make_payment", "/booking_payments", "/my-bookings", "/book_trip")
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -44,6 +53,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
         if path.startswith(_NO_STORE_PREFIXES):
             response.headers["Cache-Control"] = "no-store"
+        elif response.headers.get("content-type", "").startswith("text/html"):
+            # Pages are small: make browsers check for a newer copy every time,
+            # so a changed page (and the ?v= script links in it) shows up at once.
+            response.headers.setdefault("Cache-Control", "no-cache")
 
         return response
 
@@ -62,9 +75,11 @@ app.add_middleware(
     https_only=session_settings.https_only,
 )
 app.add_middleware(SecurityHeadersMiddleware)
+# Compress larger responses, e.g. the 230 KB coastline file behind the route maps.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.include_router(api_router)
 app.mount(
     "/static",
     StaticFiles(directory=Path(__file__).resolve().parent / "app" / "static"),
     name="static",
-)
+)

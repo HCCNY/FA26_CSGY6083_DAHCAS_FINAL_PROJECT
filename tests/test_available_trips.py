@@ -117,10 +117,17 @@ def test_book_cruise_page():
     response = client.get("/book-cruise")
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
-    assert "Upcoming cruises" in response.text
+    assert "Upcoming voyages" in response.text
     assert "book-cruise.js" in response.text
 
 
 def test_home_page_links_to_book_cruise():
     response = client.get("/")
     assert 'href="/book-cruise"' in response.text
+
+
+def test_pages_ask_browsers_to_check_for_a_newer_copy():
+    """Otherwise a browser can keep an old page that points at old scripts."""
+    response = client.get("/book-cruise")
+    assert response.headers["cache-control"] == "no-cache"
+    assert 'book-cruise.js?v=' in response.text

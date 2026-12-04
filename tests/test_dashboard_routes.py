@@ -61,5 +61,5 @@ def test_admin_cruise_trip_management_page(admin_client):
     assert "End date" in response.text
     assert "Itinerary" in response.text
     assert 'id="trip-list-message"' in response.text
-    assert 'src="../static/cruise-trips.js?v=8"' in response.text
+    assert 'src="../static/cruise-trips.js?v=11"' in response.text
     assert 'id="trip-diagnostics"' not in response.text

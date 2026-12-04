@@ -14,6 +14,9 @@ from app.api.routes.home import router as home_router
 from app.api.routes.create_trip import router as trips_router
 from app.api.routes.current_trips import router as current_trips_router
 from app.api.routes.available_trips import router as available_trips_router
+from app.api.routes.book_trip import router as book_trip_router
+from app.api.routes.ship_room_types import router as ship_room_types_router
+from app.api.routes.port_locations import router as port_locations_router
 from app.api.routes.delete_trip import router as delete_trip_router
 from app.api.routes.current_ships import router as current_ships_router
 from app.api.routes.current_ports import router as current_ports_router
@@ -37,6 +40,9 @@ api_router.include_router(health_router)
 api_router.include_router(trips_router)
 api_router.include_router(current_trips_router)
 api_router.include_router(available_trips_router)
+api_router.include_router(book_trip_router)
+api_router.include_router(ship_room_types_router)
+api_router.include_router(port_locations_router)
 api_router.include_router(delete_trip_router)
 
 api_router.include_router(create_ship_router)

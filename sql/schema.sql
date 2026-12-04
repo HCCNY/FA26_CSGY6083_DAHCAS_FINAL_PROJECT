@@ -205,6 +205,18 @@ CREATE TABLE ADH_PORT_STOP (
     CONSTRAINT C_PORT_STOP_DATES CHECK (PEND_DATE >= PSTART_DATE)
 ) COMMENT = 'One stop on a trip itinerary, in order';
 
+CREATE TABLE ADH_TRIP_ROOM_PRICE (
+    TRIP_ID         INT          NOT NULL COMMENT 'Trip ID',
+    SR_TYPE_ID      INT          NOT NULL COMMENT 'Stateroom type ID',
+    PRICE_PER_NIGHT DECIMAL(8,2) NOT NULL COMMENT 'Nightly price of this kind of room on this trip',
+    CONSTRAINT ADH_TRIP_ROOM_PRICE_PK PRIMARY KEY (TRIP_ID, SR_TYPE_ID),
+    CONSTRAINT ADH_TRIP_ROOM_PRICE_TRIP_FK FOREIGN KEY (TRIP_ID)
+        REFERENCES ADH_TRIP (TRIP_ID) ON DELETE CASCADE,
+    CONSTRAINT ADH_TRIP_ROOM_PRICE_TYPE_FK FOREIGN KEY (SR_TYPE_ID)
+        REFERENCES ADH_STATEROOM_TYPE (SR_TYPE_ID) ON DELETE RESTRICT,
+    CONSTRAINT C_TRIP_ROOM_PRICE CHECK (PRICE_PER_NIGHT > 0)
+) COMMENT = 'Nightly price of each kind of room on a trip, set by an admin when the trip is made available; a booking copies it';
+
 
 -- ---------------------------------------------------------------------------
 -- Bookings, packages and payments

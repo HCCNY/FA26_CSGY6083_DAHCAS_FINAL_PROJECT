@@ -3,17 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#155eef" />
-    <title>Book a Cruise | ADH Cruises</title>
-    <link rel="stylesheet" href="../static/styles.css?v=5" />
-    <script src="../static/book-cruise.js?v=1" defer></script>
+    <meta name="theme-color" content="#070b12" />
+    <title>Upcoming Voyages | ADH Cruises</title>
+    <link rel="stylesheet" href="../static/styles.css?v=11" />
+    <script src="../static/route-map.js?v=2" defer></script>
+    <script src="../static/trip-booking.js?v=3" defer></script>
+    <script src="../static/book-cruise.js?v=4" defer></script>
   </head>
   <body>
     <header class="site-header">
       <a class="brand" href="/" aria-label="ADH Cruises home">ADH Cruises</a>
       <nav class="navigation" aria-label="Main navigation">
         <a class="nav-link" href="/book-cruise">Book a cruise</a>
-        <a class="button button-outline" href="/login">Login / Sign Up</a>
+        <a class="button button-outline" id="account-link" href="/login">Login / Sign Up</a>
       </nav>
     </header>
 
@@ -21,9 +23,11 @@
       <a class="back-link" href="/">&larr; Back to home</a>
       <section class="dashboard-heading">
         <p class="section-label">BOOK A CRUISE</p>
-        <h1>Upcoming cruises</h1>
+        <h1>Upcoming voyages</h1>
         <p class="page-description">
-          Every trip departing today or later. Log in to book once booking opens.
+          Every voyage departing today or later, with its route. Members book for
+          their whole travel group: choose a stateroom, add packages for each
+          traveler, and pay at your own pace on My Bookings.
         </p>
       </section>
 
