@@ -5,15 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#155eef" />
     <title>Manage Cruise Trips | ADH Cruises</title>
-    <link rel="stylesheet" href="../static/styles.css?v=4" />
-    <script src="../static/cruise-trips.js?v=8" defer></script>
+    <link rel="stylesheet" href="../static/styles.css?v=11" />
+    <script src="../static/trip-booking.js?v=3" defer></script>
+    <script src="../static/cruise-trips.js?v=11" defer></script>
   </head>
   <body>
     <header class="site-header">
       <a class="brand" href="/" aria-label="ADH Cruises home">ADH Cruises</a>
       <nav class="navigation" aria-label="Main navigation">
         <a class="nav-link" href="/admin/dashboard">Admin dashboard</a>
-        <a class="button button-light" href="/">Sign Out</a>
+        <a class="button button-light" href="/logout">Sign Out</a>
       </nav>
     </header>
 
@@ -23,7 +24,7 @@
         <p class="section-label">ADMINISTRATION</p>
         <h1>Manage cruise trips</h1>
         <p class="page-description">
-          Create cruise itineraries for customers to browse and book.
+          Create cruise itineraries, then book them for customers' travel groups.
         </p>
       </section>
 
@@ -45,6 +46,16 @@
               End date
               <input id="end-date" name="end-date" type="date" required />
             </label>
+          </div>
+
+          <div class="itinerary-heading">
+            <div>
+              <h3>Room prices</h3>
+              <p>The nightly price of each kind of room on this ship for this trip. Bookings copy these prices.</p>
+            </div>
+          </div>
+          <div id="room-prices" class="room-prices">
+            <p class="room-prices-empty">Select a ship to set its room prices.</p>
           </div>
 
           <div class="itinerary-heading">

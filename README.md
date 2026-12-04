@@ -93,6 +93,7 @@ Then open `.env` and check it:
 | `MYSQL_USER`          | `root` for local demos (the team default). Or any other name, and the setup script creates that user with no permission to drop or alter tables. |
 | `MYSQL_PASSWORD`      | Blank when `MYSQL_USER` is `root`, unless your root has a password: then put it here too. Otherwise any password for your user. |
 | `MYSQL_DATABASE`      | Keep `da2410hc4288as23663`.                                                 |
+| `SESSION_SECRET_KEY`  | A long random value. It signs the login session cookie.                     |
 
 `.env` is ignored by git, so your settings stay on your machine. If you change
 `.env` while the API is running, stop it and start it again (step 6): it only
@@ -151,6 +152,13 @@ You can also double-click a file in `app/static/` to see its layout without the
 server, but data such as the trip list won't load: pages get their data from the
 API, which only answers at `http://127.0.0.1:8000`.
 
+## Run Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest -v
+```
+
 ## Changing the Schema or Dummy Data
 
 - Table definitions go in `sql/schema.sql` and inserts go in `sql/seed.sql`.
@@ -192,8 +200,112 @@ These are for the local demo only. Customers under 18 have no login.
 ## API Endpoints
 
 - Interactive API documentation: <http://127.0.0.1:8000/docs>
+- Registration page: <http://127.0.0.1:8000/register>
+- Login page: <http://127.0.0.1:8000/login> (customers go to `/dashboard`, admins to `/admin/dashboard`)
+- `/dashboard`: any signed-in user. `/admin/*` pages and `GET /api/admin/status`: admins only. Visitors who are not signed in are sent to `/login`.
+- `GET /logout` or the **Log Out** button: ends the session.
+- `GET /auth/me`: returns the signed-in user, without the password hash.
 - `GET /health`: confirms the API is running.
 - `GET /health/mysql`: confirms the API can reach the database.
+
+### Booking a trip
+
+Members book for their whole travel group. One booking is one stateroom on one
+trip, plus any packages chosen for each traveler in the group. The stateroom
+price is the trip's nightly price for that kind of room, set by an admin when
+the trip was created (`ADH_TRIP_ROOM_PRICE`); the booking copies it into
+`STATEROOM_PRICE_PER_NIGHT`. No payment is taken when booking: the booking
+appears on `/my-bookings`, where the customer pays all or part of it.
+
+**Where:**
+
+- **Customers** on **Book a cruise** (`/book-cruise`): each voyage shows its
+  route map, its starting price and **Book this voyage**. Visitors who aren't
+  signed in get **Sign in to book**.
+- **Admins** get **Book for a group** on the same page and on **Manage cruise
+  trips** (`/admin/cruise-trips`), with a group picker first.
+
+Both open the booking panel (`app/static/trip-booking.js`): choose a free
+stateroom (each shows its nightly price on this trip), tick packages for each
+traveler, see the running total (nights x room price + each traveler's
+packages), and book. `POST /book_trip` saves it and returns the charges.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `GET` | `/book_trip/{trip_id}/options` | Signed in. Free staterooms on the trip's ship with their nightly price on this trip, and every package. Customers also get their own group's travelers. Admins get every travel group, plus that group's travelers with `?group_id=`. |
+| `POST` | `/book_trip` | Signed in. JSON body: `trip_id`, `stateroom_id`, optional `packages` as a list of `{customer_id, package_id}`, and for admins `group_id`. Customers always book for their own group. Returns the booking's charges, the same as `GET /booking_payments/{booking_id}`. |
+
+`app/repositories/booking_repository.py` saves a booking in one transaction:
+
+1. The trip exists and hasn't started (`START_DATE` is today or later).
+2. The group exists.
+3. The stateroom is on that trip's ship, its kind of room has a price on this
+   trip, and it isn't booked for the trip yet.
+4. Each package is for a traveler in the group and exists.
+5. Insert `ADH_BOOKING` (invoice date today, the trip's price for that kind of
+   room), then one `ADH_PACKAGE_BOOKED` row per traveler per package.
+
+If any step fails, nothing is saved. If two people book the same room at the
+same moment, the database's unique key on (`TRIP_ID`, `STATEROOM_ID`) lets only
+one through and the other is asked to pick another room.
+
+### Route maps
+
+Each voyage on Book a cruise has a map of its port stops (`app/static/route-map.js`),
+drawn as SVG over Natural Earth coastlines (public domain,
+`app/static/geo/land.json`; see `app/static/geo/README.md`).
+
+`ADH_PORT` has an address but no coordinates, so the server looks each port up
+on OpenStreetMap's geocoder (Nominatim) the first time it's needed and saves the
+answer in `app/data/port_coordinates.json` (`app/services/port_locations.py`).
+It follows Nominatim's rules: one lookup per second, an app name in the request,
+and results saved. **Commit that file** so teammates don't look the ports up
+again. To look every port up in advance (about a second each):
+
+```
+python -m app.services.port_locations
+```
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `GET` | `/port_locations?port_id=1&port_id=2` | Latitude and longitude of each port, or `null` if it can't be located yet. Ports not saved yet are looked up first. |
+
+### Payments
+
+A booking is an invoice: it can be paid in several parts, and a payment is
+accepted only while money is still owed.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `GET` | `/my-bookings` | The page a customer uses: every booking of their group, what is owed, and a Pay form. Admins see all bookings. |
+| `POST` | `/my-bookings/pay` | The Pay form on that page. Protected with a CSRF token. |
+| `GET` | `/booking_payments/{booking_id}` | What the booking costs, what has been paid, the balance, and every payment made. Customers see their own group's bookings; admins see all. |
+| `POST` | `/make_payment` | Pay toward a booking. JSON body: `booking_id`, `payment_amount`, `payment_method`. |
+
+`payment_method` must be one of: Credit Card, Debit Card, Apple Pay, PayPal,
+Gift Card, Bank Transfer.
+
+How the amount owed is worked out (one function, `app/repositories/payment_repository.py`):
+
+    nights           = END_DATE - START_DATE of the booking's trip
+    stateroom charge = nights x STATEROOM_PRICE_PER_NIGHT
+    package charge   = each package a customer on the booking bought,
+                       RATE x nights if priced per night ('N'), or RATE once if per trip ('T')
+    total due        = stateroom charge + package charge
+    balance          = total due - payments already made
+
+Each payment runs in one transaction that locks the booking row with
+`SELECT ... FOR UPDATE` before checking the balance, so two people paying at the
+same moment cannot both pass the check and overpay. Bookings are always locked
+in the same order, and a deadlock (MySQL error 1213) is retried once.
+
+To see that for yourself:
+
+    python scripts/demo_concurrent_payments.py
+
+Two threads try to pay the whole balance at the same instant; exactly one
+succeeds. It writes real rows, so run `python -m app.database.init_db --reset`
+afterwards to put the dummy data back.
 
 ### Cruise ships
 
@@ -223,10 +335,11 @@ These are for the local demo only. Customers under 18 have no login.
 
 | Method | Route | Description |
 | --- | --- | --- |
-| `POST` | `/create_trip` | Creates a trip. JSON body: `start_date`, `end_date`, `ship_id`; MySQL generates `trip_id`. Optionally include `port_stops` with `stop_no`, `port_id`, `pstart_date`, and `pend_date`. Trip and stops are saved in one transaction. Stops must be numbered from 1, within the trip dates, have departure after arrival, and follow the previous stop. Date-times must omit time zones and fractional seconds. |
+| `POST` | `/create_trip` | Creates a trip. JSON body: `start_date`, `end_date`, `ship_id`, and `room_prices`: a `{sr_type_id, price_per_night}` for **every** stateroom type on the ship (see `/ship_room_types`), no more and no fewer; MySQL generates `trip_id`. Optionally include `port_stops` with `stop_no`, `port_id`, `pstart_date`, and `pend_date`. Trip, room prices and stops are saved in one transaction. Stops must be numbered from 1, within the trip dates, have departure after arrival, and follow the previous stop. Date-times must omit time zones and fractional seconds. |
 | `GET` | `/current_trips` | Returns all trips with `TRIP_ID`, `START_DATE`, `END_DATE`, and `SHIP_ID`. |
-| `GET` | `/available_trips` | Returns trips starting today or later, soonest first, each with `TRIP_ID`, `START_DATE`, `END_DATE`, `NIGHTS`, `SHIP_ID`, `SHIP_NAME` and `PORT_STOPS` (in order, with port name, city, country, arrival and departure). Returns an empty list when nothing is scheduled. Used by the Book a cruise page. |
-| `DELETE` | `/delete_trip/{trip_id}` | Deletes a trip by ID, along with its port stops. |
+| `GET` | `/ship_room_types/{ship_id}` | The stateroom types on a ship (`SR_TYPE_ID`, `SR_TYPE_NAME`, `NO_BEDS`, `SIZE`, `BALCONY`, `ROOMS`): what a new trip needs a price for. |
+| `GET` | `/available_trips` | Returns trips starting today or later, soonest first, each with `TRIP_ID`, `START_DATE`, `END_DATE`, `NIGHTS`, `SHIP_ID`, `SHIP_NAME`, `FROM_PRICE` (cheapest room per night, or null if unpriced) and `PORT_STOPS` (in order, with port name, city, country, arrival and departure). Returns an empty list when nothing is scheduled. Used by the Book a cruise page. |
+| `DELETE` | `/delete_trip/{trip_id}` | Deletes a trip by ID, along with its port stops and room prices. |
 
 
 ## Application Pages
@@ -234,10 +347,10 @@ These are for the local demo only. Customers under 18 have no login.
 | Route | Page |
 | --- | --- |
 | `/` | Public home page |
-| `/book-cruise` | Public list of upcoming trips (booking not built yet) |
+| `/book-cruise` | Upcoming voyages with route maps and starting prices. Customers book here for their group; admins book for any group. |
 | `/dashboard` | Regular-user dashboard |
 | `/admin/dashboard` | Admin dashboard |
-| `/admin/cruise-trips` | Create and remove trips and their port-stop itineraries using live database records |
+| `/admin/cruise-trips` | Create trips (ship, dates, a nightly price for each room type, port stops), remove them, and book them for a group |
 
 Trip, port, and port-stop creation events, trip and port-stop deletions, and
 database failures are logged in the

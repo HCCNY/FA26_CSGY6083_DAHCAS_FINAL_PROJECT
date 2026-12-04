@@ -18,9 +18,10 @@ and new rows get the next number.
   Each stateroom is of a **stateroom type** (size, beds, bathrooms, balconies)
   and sits in a **part** of the ship.
 - A **trip** is one ship sailing between two dates. Its itinerary is a list of
-  numbered **port stops**, each at a **port**.
+  numbered **port stops**, each at a **port**. When an admin creates a trip,
+  they set a nightly **price for each stateroom type** on its ship.
 - A group **books** a stateroom on a trip. The booking is also the invoice and
-  records the nightly price at the time of booking.
+  copies the trip's nightly price for that kind of room.
 - Individual customers on a booking can add **packages** (e.g. drinks, Wi-Fi),
   charged per night or per trip.
 - A booking is paid through **transactions**: several partial payments,
@@ -44,6 +45,8 @@ erDiagram
     ADH_CRUISE_SHIP ||--o{ ADH_TRIP : sails
     ADH_TRIP ||--o{ ADH_PORT_STOP : "stops at"
     ADH_PORT ||--o{ ADH_PORT_STOP : "is visited in"
+    ADH_TRIP ||--o{ ADH_TRIP_ROOM_PRICE : "prices rooms with"
+    ADH_STATEROOM_TYPE ||--o{ ADH_TRIP_ROOM_PRICE : "is priced in"
     ADH_BOOKING ||--o{ ADH_PACKAGE_BOOKED : includes
     ADH_CUSTOMER ||--o{ ADH_PACKAGE_BOOKED : buys
     ADH_PACKAGE ||--o{ ADH_PACKAGE_BOOKED : "is bought as"
@@ -98,6 +101,10 @@ erDiagram
         int STOP_NO PK
         int TRIP_ID PK,FK
         int PORT_ID FK
+    }
+    ADH_TRIP_ROOM_PRICE {
+        int TRIP_ID PK,FK
+        int SR_TYPE_ID PK,FK
     }
     ADH_PACKAGE {
         int PACKAGE_ID PK
@@ -362,6 +369,27 @@ One stop on a trip itinerary, in order.
 - `PEND_DATE` is on or after `PSTART_DATE`.
 - The key is stop number + trip, so each trip numbers its own stops.
 
+### ADH_TRIP_ROOM_PRICE
+
+The nightly price of each kind of room on a trip. An admin sets these when
+creating the trip (on Manage cruise trips); a booking copies the price for its
+room's type into `ADH_BOOKING.STATEROOM_PRICE_PER_NIGHT`.
+
+| Column | Type | Null? | Key | Description |
+| --- | --- | --- | --- | --- |
+| `TRIP_ID` | INT | No | PK, FK → ADH_TRIP | Trip ID |
+| `SR_TYPE_ID` | INT | No | PK, FK → ADH_STATEROOM_TYPE | Stateroom type ID |
+| `PRICE_PER_NIGHT` | DECIMAL(8,2) | No |  | Nightly price of this kind of room on this trip |
+
+**Rules:**
+
+- `PRICE_PER_NIGHT` is greater than 0.
+- One price per trip and room type (the key is trip + room type).
+- Deleting a trip deletes its prices; a room type with prices can't be deleted.
+- A room can only be booked on a trip that has a price for its type.
+- Prices are copied onto each booking, so changing a trip's price later doesn't
+  change bookings already made.
+
 ## Bookings, packages and payments
 
 ### ADH_PACKAGE
@@ -471,7 +499,7 @@ When a row is deleted, each foreign key pointing at it follows one of two rules:
 | Cruise ship | its staterooms, restaurants and ship activities | **Cascade** |
 | Cruise ship | its trips | Block |
 | Stateroom | bookings of it | Block |
-| Trip | its port stops | **Cascade** |
+| Trip | its port stops and room prices | **Cascade** |
 | Trip | its bookings | Block |
 | Booking | its packages (`ADH_PACKAGE_BOOKED`) | **Cascade** |
 | Booking | its payments (`ADH_TRANSACTION`) | Block |
@@ -483,7 +511,8 @@ In practice:
 
 - **Cancel a booking:** delete its payments first, then the booking. Its
   packages are removed automatically.
-- **Remove a trip:** delete its bookings first. Its port stops go with it.
+- **Remove a trip:** delete its bookings first. Its port stops and room prices
+  go with it.
 - **Remove a customer:** delete their package purchases first. Their login goes
   with them.
 - **Retire a lookup entry** (port, package, activity, stateroom type, ship
@@ -499,6 +528,8 @@ To start over during development, rebuild everything with
   `ADH_STATEROOM.SR_TYPE_ID` points to it. The old `SR_NAME` became the type's
   `SR_TYPE_NAME`.
 - **New `ADH_USER_ACCOUNT` table** for app logins, storing password hashes only.
+- **New `ADH_TRIP_ROOM_PRICE` table:** the nightly price of each stateroom type
+  on each trip, set when the trip is created and copied onto each booking.
 - **No double bookings:** a stateroom can be booked only once per trip.
 - **Required links:** every booking names a stateroom, every trip names a ship,
   and every port stop names a port.
@@ -558,7 +589,7 @@ adapted to this schema:
 | `ADH_STATEROOM_TYPE` | 12 | | `ADH_BOOKING` | 30 |
 | `ADH_STATEROOM` | 107 | | `ADH_PACKAGE_BOOKED` | 30 |
 | `ADH_ACTIVITY` | 13 | | `ADH_TRANSACTION` | 25 |
-| `ADH_SHIP_ACTIVITY` | 199 | | | |
+| `ADH_SHIP_ACTIVITY` | 199 | | `ADH_TRIP_ROOM_PRICE` | 84 |
 
 Of the 30 bookings, 11 are paid in full, 9 are partly paid and 10 have no
 payments yet.

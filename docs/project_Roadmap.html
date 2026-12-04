@@ -10,8 +10,8 @@
   Open this file in a browser (double-click it). No server or internet needed.
 
   TO UPDATE THE CHART, edit only the DATA section in the <script> below:
-    * NODES: one entry per box. Change `status` ("built", "revising" or
-      "notbuilt") or `owner` as work progresses. To add a box, copy a similar
+    * NODES: one entry per box. Change `status` ("built", "revising",
+      "notbuilt" or "branch") or `owner` as work progresses. To add a box, copy a similar
       entry, give it a new `id`, and pick a `y` (top edge, in pixels) that
       doesn't overlap its neighbours in the same column.
     * EDGES: one entry per arrow, from one box `id` to another. Arrows touching
@@ -125,7 +125,8 @@ const COLUMNS = [
     lanes: [1704, 2014, 2324], laneW: 210 },
 ];
 
-// Boxes. status: "built" | "revising" | "notbuilt". owner: a name, or "" for none.
+// Boxes. status: "built" | "revising" | "notbuilt" | "branch" (written but not
+// merged into main yet; say which branch in `lines`). owner: a name, or "" for none.
 // `title` is the bold first line; `lines` are the rest (`backticks` = code).
 // `h` is the box height; it grows automatically if the text needs more room.
 // `small: true` uses a smaller font for wordier boxes.
@@ -137,16 +138,20 @@ const NODES = [
   // ---- Shell ----
   { id: "home", col: "shell", y: 24, h: 96, status: "built", owner: "Dayana",
     title: "Home page · `/`", lines: ["Login / Sign Up button not wired yet"] },
-  { id: "bookCruise", col: "shell", y: 184, h: 96, status: "revising", owner: "Hoi",
-    title: "Book a cruise · `/book-cruise`", lines: ["Lists upcoming trips that admins create"] },
+  { id: "bookCruise", col: "shell", y: 184, h: 112, status: "branch", owner: "Hoi",
+    title: "Book a cruise · `/book-cruise`", lines: ["Route maps and from-prices; customers book", "for their group · `book-trip` branch"] },
   { id: "myDashboard", col: "shell", y: 480, h: 88, status: "built", owner: "Dayana",
     title: "My dashboard · `/dashboard`", lines: ["Your trips: static for now"] },
   { id: "adminDashboard", col: "shell", y: 592, h: 112, status: "built", owner: "Dayana",
     title: "Admin dashboard", lines: ["`/admin/dashboard`", "Manage bookings, cruise trips, customers"] },
   { id: "manageTrips", col: "shell", y: 768, h: 112, status: "built", owner: "Dayana",
-    title: "Manage cruise trips", lines: ["`/admin/cruise-trips`", "Creates and removes trips with port stops"] },
-  { id: "login", col: "shell", y: 1062, h: 96, status: "notbuilt", owner: "Ahana",
-    title: "Login / sign up", lines: ["Reached from Book a cruise; leads to My dashboard"] },
+    title: "Manage cruise trips", lines: ["`/admin/cruise-trips`: create trips with room", "prices; Book for a group opens the panel"] },
+  { id: "login", col: "shell", y: 1254, h: 96, status: "branch", owner: "Ahana",
+    title: "Login / sign up", lines: ["`/login` · `/register` on the `login` branch", "Dashboards require logging in"] },
+  { id: "adminBook", col: "shell", y: 1110, h: 96, status: "branch", owner: "Hoi",
+    title: "Booking panel · trip-booking.js", lines: ["Room at the trip's price, packages", "per traveler, total; customers and admins"] },
+  { id: "myBookingsPage", col: "shell", y: 990, h: 96, status: "branch", owner: "Ahana",
+    title: "My bookings · `/my-bookings`", lines: ["Group's bookings, balances and a Pay form", "`login` branch"] },
 
   // ---- API ----
   { id: "pageRoutes", col: "api", y: 24, h: 72, status: "built", owner: "Dayana",
@@ -156,18 +161,24 @@ const NODES = [
   { id: "shipApi", col: "api", y: 216, h: 120, status: "built", owner: "Dayana",
     title: "Ship endpoints", lines: ["`POST /create_cruise`", "`GET /get_cruises`", "`DELETE /delete_cruise/{id}`"] },
   { id: "availableApi", col: "api", y: 360, h: 96, status: "built", owner: "Hoi",
-    title: "Available trips", lines: ["`GET /available_trips`", "Upcoming trips with ship and port stops"] },
+    title: "Available trips and route maps", lines: ["`GET /available_trips` (with from-price)", "`GET /port_locations` for the maps"] },
   { id: "tripApi", col: "api", y: 480, h: 120, status: "built", owner: "Dayana",
-    title: "Trip endpoints", lines: ["`POST /create_trip`", "`GET /current_trips`", "`DELETE /delete_trip/{id}`"] },
-  { id: "bookTripApi", col: "api", y: 624, h: 96, status: "notbuilt", owner: "Hoi",
-    title: "Book a trip · `POST /book_trip`", lines: ["Trip, room, packages and an optional deposit"] },
-  { id: "myBookingsApi", col: "api", y: 798, h: 96, status: "notbuilt", owner: "Hoi",
-    title: "My bookings · `GET /my_bookings`", lines: ["Every trip booked by the logged-in customer's group"] },
-  { id: "plannedApi", col: "api", y: 942, h: 96, status: "notbuilt", owner: "Unassigned",
-    title: "Planned endpoints", lines: ["Customers, payments"] },
-  { id: "loginApi", col: "api", y: 1062, h: 96, status: "notbuilt", owner: "Ahana",
-    title: "Login / sign up", lines: ["`POST /login` · `POST /signup`"] },
-  { id: "setupApi", col: "api", y: 1182, h: 96, status: "built", owner: "Hoi",
+    title: "Trip endpoints", lines: ["`POST /create_trip` (+ room prices)", "`GET /ship_room_types/{ship}`", "`GET /current_trips` · `DELETE /delete_trip/{id}`"] },
+  { id: "portApi", col: "api", y: 624, h: 168, status: "built", owner: "Dayana",
+    title: "Port and port stop endpoints", lines: ["`GET /current_ports`", "`POST /create_port`",
+      "`DELETE /delete_port/{id}`", "`GET /current_port_stops`", "`POST /create_port_stop`",
+      "`DELETE /delete_port_stop/{trip}/{stop}`"] },
+  { id: "bookTripApi", col: "api", y: 816, h: 120, status: "branch", owner: "Hoi",
+    title: "Book a trip · `book-trip` branch", lines: ["`GET /book_trip/{id}/options`", "`POST /book_trip`",
+      "Customers: own group · admins: any group"] },
+  { id: "paymentsApi", col: "api", y: 990, h: 120, status: "branch", owner: "Ahana",
+    title: "Payments and My bookings · `login` branch", lines: ["`GET /booking_payments/{id}`", "`POST /make_payment`",
+      "Page: `/my-bookings` with balances"] },
+  { id: "plannedApi", col: "api", y: 1134, h: 72, status: "notbuilt", owner: "Unassigned",
+    title: "Planned endpoints", lines: ["Customers"] },
+  { id: "loginApi", col: "api", y: 1254, h: 96, status: "branch", owner: "Ahana",
+    title: "Login / sign up · `login` branch", lines: ["`POST /login` · `POST /register`", "`/logout` · `GET /auth/me`"] },
+  { id: "setupApi", col: "api", y: 1520, h: 96, status: "built", owner: "Hoi",
     title: "Database setup · init_db.py", lines: ["Run once: `python -m app.database.init_db`"] },
 
   // ---- Database queries ----
@@ -176,30 +187,31 @@ const NODES = [
   { id: "shipQueries", col: "queries", y: 240, h: 72, status: "built", owner: "Dayana",
     title: "Ship queries", lines: ["`INSERT` · `SELECT` · `DELETE`"] },
   { id: "upcomingQuery", col: "queries", y: 360, h: 96, status: "built", owner: "Hoi",
-    title: "Upcoming trips query · trips.py", lines: ["`WHERE START_DATE >= CURDATE()`", "Plus each trip's ship and port stops"] },
-  { id: "tripQueries", col: "queries", y: 504, h: 72, status: "built", owner: "Dayana",
-    title: "Trip queries", lines: ["`INSERT` · `SELECT` · `DELETE`"] },
-  { id: "createBooking", col: "queries", y: 624, h: 150, status: "notbuilt", owner: "Hoi", small: true,
-    title: "Create booking · one transaction", lines: [
-      "1. Check trip is upcoming, room is free",
-      "2. Insert ADH_BOOKING",
-      "3. Insert ADH_PACKAGE_BOOKED (each package)",
-      "4. Insert ADH_TRANSACTION (if deposit)",
+    title: "Upcoming trips · trips.py", lines: ["`START_DATE >= CURDATE()`, ship, stops, from-price", "Port locations: OpenStreetMap, saved file"] },
+  { id: "tripQueries", col: "queries", y: 480, h: 72, status: "built", owner: "Dayana",
+    title: "Trip queries", lines: ["`INSERT` · `SELECT` · `DELETE`", "+ prices into ADH_TRIP_ROOM_PRICE"] },
+  { id: "portQueries", col: "queries", y: 604, h: 72, status: "built", owner: "Dayana",
+    title: "Port and port stop queries", lines: ["`INSERT` · `SELECT` · `DELETE`"] },
+  { id: "createBooking", col: "queries", y: 816, h: 150, status: "branch", owner: "Hoi", small: true,
+    title: "Create booking · booking_repository.py", lines: [
+      "1. Trip hasn't started; room is on its ship and free",
+      "2. Packages only for travelers in the group",
+      "3. Insert ADH_BOOKING at the trip's room price",
+      "4. Insert ADH_PACKAGE_BOOKED rows",
       "5. Commit, or roll back on any error"] },
-  { id: "groupBookings", col: "queries", y: 798, h: 120, status: "notbuilt", owner: "Hoi", small: true,
-    title: "Group bookings query", lines: [
-      "1. Find the customer's GROUP_ID in ADH_CUSTOMER",
-      "2. Get that group's rows from ADH_BOOKING",
-      "3. Add each trip, ship, room, packages and payments"] },
-  { id: "plannedQueries", col: "queries", y: 942, h: 96, status: "notbuilt", owner: "Unassigned",
-    title: "Planned queries", lines: ["Customers, payments"] },
-  { id: "loginQueries", col: "queries", y: 1062, h: 130, status: "notbuilt", owner: "Ahana", small: true,
-    title: "Login / sign-up queries", lines: [
+  { id: "paymentQueries", col: "queries", y: 990, h: 120, status: "branch", owner: "Ahana", small: true,
+    title: "Payment queries · payment_repository.py", lines: [
+      "Balance: room + packages minus payments so far",
+      "Pay: lock the booking row, insert ADH_TRANSACTION, retry on deadlock"] },
+  { id: "plannedQueries", col: "queries", y: 1134, h: 72, status: "notbuilt", owner: "Unassigned",
+    title: "Planned queries", lines: ["Customers"] },
+  { id: "loginQueries", col: "queries", y: 1254, h: 130, status: "branch", owner: "Ahana", small: true,
+    title: "Login / sign-up queries · user_repository.py", lines: [
       "Login: find ADH_USER_ACCOUNT by USERNAME, check the bcrypt hash, set LAST_LOGIN_AT",
       "Sign up: insert ADH_GROUP, ADH_CUSTOMER and ADH_USER_ACCOUNT in one transaction"] },
-  { id: "getConnection", col: "queries", y: 1216, h: 88, status: "built", owner: "Dayana",
+  { id: "getConnection", col: "queries", y: 1408, h: 88, status: "built", owner: "Dayana",
     title: "get_connection() · mysql.py", lines: ["Opens every MySQL connection, using .env"] },
-  { id: "schemaSeed", col: "queries", y: 1328, h: 96, status: "built", owner: "Hoi",
+  { id: "schemaSeed", col: "queries", y: 1520, h: 96, status: "built", owner: "Hoi",
     title: "Schema + dummy data", lines: ["Runs sql/schema.sql then sql/seed.sql, as root"] },
 
   // ---- Database tables (lane 0 = left, 1 = middle, 2 = right) ----
@@ -212,11 +224,12 @@ const NODES = [
   { id: "ADH_USER_ACCOUNT",     col: "db", lane: 0, y: 1160, kind: "table", status: "built" },
   { id: "ADH_ACTIVITY",         col: "db", lane: 1, y: 40,   kind: "table", status: "built" },
   { id: "ADH_RESTAURANT",       col: "db", lane: 1, y: 140,  kind: "table", status: "built" },
-  { id: "ADH_PORT_STOP",        col: "db", lane: 1, y: 440,  kind: "table", status: "built" },
+  { id: "ADH_PORT_STOP",        col: "db", lane: 1, y: 340,  kind: "table", status: "built" },
   { id: "ADH_STATEROOM",        col: "db", lane: 1, y: 560,  kind: "table", status: "built" },
   { id: "ADH_TRANSACTION",      col: "db", lane: 1, y: 760,  kind: "table", status: "built" },
   { id: "ADH_PACKAGE_BOOKED",   col: "db", lane: 1, y: 920,  kind: "table", status: "built" },
-  { id: "ADH_PORT",             col: "db", lane: 2, y: 440,  kind: "table", status: "built" },
+  { id: "ADH_PORT",             col: "db", lane: 2, y: 340,  kind: "table", status: "built" },
+  { id: "ADH_TRIP_ROOM_PRICE",  col: "db", lane: 2, y: 422,  kind: "table", status: "branch" },
   { id: "ADH_STATEROOM_TYPE",   col: "db", lane: 2, y: 504,  kind: "table", status: "built" },
   { id: "ADH_CRUISE_SHIP_PART", col: "db", lane: 2, y: 656,  kind: "table", status: "built" },
   { id: "ADH_PACKAGE",          col: "db", lane: 2, y: 920,  kind: "table", status: "built" },
@@ -224,7 +237,8 @@ const NODES = [
 
 // Arrows. `to` is a box id, or [x, y] for a free end.
 // Optional routing: fromSide/toSide ("left" | "right" | "top" | "bottom"),
-// midX (x of the vertical leg) or midY (y of the horizontal leg).
+// midX (x of the vertical leg) or midY (y of the horizontal leg),
+// toY (where on a left/right side the arrow lands, when two arrows share a side).
 // `dashed` is automatic (a "notbuilt" end) unless you set it.
 const EDGES = [
   // Users -> pages
@@ -236,8 +250,11 @@ const EDGES = [
   // Pages <-> API
   { from: "pageRoutes", to: [620, 60], fromSide: "left" },
   { from: "bookCruise", to: "availableApi", midX: 720 },
-  { from: "bookCruise", to: "bookTripApi", midX: 700 },
-  { from: "myDashboard", to: "myBookingsApi", midX: 650 },
+  { from: "adminBook", to: "bookTripApi", midX: 690 },
+  { from: "myBookingsPage", to: "paymentsApi" },
+  { from: "manageTrips", to: "tripApi", midX: 670 },
+  { from: "manageTrips", to: "shipApi", midX: 670 },
+  { from: "manageTrips", to: "portApi", midX: 670 },
   { from: "login", to: "loginApi" },
   // API -> queries
   { from: "healthApi", to: "healthQuery" },
@@ -245,7 +262,8 @@ const EDGES = [
   { from: "availableApi", to: "upcomingQuery" },
   { from: "tripApi", to: "tripQueries" },
   { from: "bookTripApi", to: "createBooking" },
-  { from: "myBookingsApi", to: "groupBookings" },
+  { from: "portApi", to: "portQueries" },
+  { from: "paymentsApi", to: "paymentQueries" },
   { from: "plannedApi", to: "plannedQueries" },
   { from: "loginApi", to: "loginQueries" },
   { from: "setupApi", to: "schemaSeed" },
@@ -254,11 +272,11 @@ const EDGES = [
   { from: "upcomingQuery", to: "ADH_TRIP" },
   { from: "tripQueries", to: "ADH_TRIP" },
   { from: "createBooking", to: "ADH_BOOKING" },
-  { from: "groupBookings", to: "ADH_BOOKING" },
-  { from: "groupBookings", to: "ADH_CUSTOMER" },
+  { from: "portQueries", to: "ADH_PORT_STOP", midX: 1990 },
+  { from: "paymentQueries", to: "ADH_BOOKING" },
   { from: "plannedQueries", to: "ADH_CUSTOMER" },
   { from: "loginQueries", to: "ADH_USER_ACCOUNT" },
-  { from: "schemaSeed", to: [1680, 1376], fromSide: "right" },
+  { from: "schemaSeed", to: [1680, 1568], fromSide: "right" },
   // Foreign keys: from the table holding the key to the table it refers to
   { from: "ADH_SHIP_ACTIVITY", to: "ADH_CRUISE_SHIP", label: "SHIP_ID", fromSide: "bottom", toSide: "top" },
   { from: "ADH_SHIP_ACTIVITY", to: "ADH_ACTIVITY", label: "ACTIVITY_ID" },
@@ -267,10 +285,12 @@ const EDGES = [
   { from: "ADH_STATEROOM", to: "ADH_STATEROOM_TYPE", label: "SR_TYPE_ID" },
   { from: "ADH_STATEROOM", to: "ADH_CRUISE_SHIP_PART", label: "CS_PART_ID" },
   { from: "ADH_TRIP", to: "ADH_CRUISE_SHIP", label: "SHIP_ID", fromSide: "top", toSide: "bottom" },
-  { from: "ADH_PORT_STOP", to: "ADH_TRIP", label: "TRIP_ID" },
+  { from: "ADH_PORT_STOP", to: "ADH_TRIP", label: "TRIP_ID", fromSide: "bottom", toSide: "right" },
   { from: "ADH_PORT_STOP", to: "ADH_PORT", label: "PORT_ID" },
+  { from: "ADH_TRIP_ROOM_PRICE", to: "ADH_TRIP", label: "TRIP_ID", fromSide: "left", toSide: "right", midX: 2270, toY: 477 },
+  { from: "ADH_TRIP_ROOM_PRICE", to: "ADH_STATEROOM_TYPE", label: "SR_TYPE_ID", fromSide: "bottom", toSide: "top" },
   { from: "ADH_BOOKING", to: "ADH_TRIP", label: "TRIP_ID", fromSide: "top", toSide: "bottom" },
-  { from: "ADH_BOOKING", to: "ADH_STATEROOM", label: "STATEROOM_ID", fromSide: "top", toSide: "bottom", midY: 640 },
+  { from: "ADH_BOOKING", to: "ADH_STATEROOM", label: "STATEROOM_ID", fromSide: "top", toSide: "bottom", midY: 654 },
   { from: "ADH_BOOKING", to: "ADH_GROUP", label: "GROUP_ID", fromSide: "bottom", toSide: "top" },
   { from: "ADH_CUSTOMER", to: "ADH_GROUP", label: "GROUP_ID", fromSide: "top", toSide: "bottom" },
   { from: "ADH_USER_ACCOUNT", to: "ADH_CUSTOMER", label: "CUSTOMER_ID", fromSide: "top", toSide: "bottom" },
@@ -288,6 +308,7 @@ const STATUS = {
   built:    { label: "✓ Built",   stroke: "#cbd5e1", text: "#e2e8f0" },
   revising: { label: "✎ Revising", stroke: "#f59e0b", text: "#fcd34d" },
   notbuilt: { label: "Not built", stroke: "#f87171", text: "#fca5a5" },
+  branch:   { label: "⎇ On a branch", stroke: "#22d3ee", text: "#a5f3fc" },
 };
 const OWNER_STYLE = { stroke: "#64748b", fill: "#1e293b", text: "#cbd5e1" };
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -463,6 +484,7 @@ function route(edge) {
   const toSide = edge.toSide || defTo;
   const p0 = anchor(a, fromSide);
   const p3 = anchor(b, toSide);
+  if (edge.toY !== undefined) p3.y = edge.toY;
   const horizontal = (s) => s === "left" || s === "right";
   if (horizontal(fromSide) && horizontal(toSide)) {
     if (Math.abs(p0.y - p3.y) < 1) return [p0, p3];
@@ -579,7 +601,7 @@ function drawLegend() {
   const items = Object.values(STATUS).map((s) =>
     `<span><span class="pill" style="color:${s.text};border-color:${s.stroke}">${s.label}</span></span>`);
   items.push(`<span><span class="pill" style="color:${OWNER_STYLE.text};border-color:${OWNER_STYLE.stroke};background:${OWNER_STYLE.fill}">Name</span> owner</span>`);
-  items.push(`<span><span class="swatch"></span> built or revising</span>`);
+  items.push(`<span><span class="swatch"></span> built, revising or on a branch</span>`);
   items.push(`<span><span class="swatch notbuilt"></span> not built yet</span>`);
   items.push(`<span><span class="line"></span> connection</span>`);
   items.push(`<span><span class="line dashed"></span> not built yet</span>`);
