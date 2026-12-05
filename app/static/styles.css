@@ -1756,3 +1756,12 @@ select option {
     flex-wrap: wrap;
   }
 }
+
+.trip-filters {
+  margin-top: 0;
+}
+
+.trip-filter-clear {
+  display: flex;
+  align-items: flex-end;
+}

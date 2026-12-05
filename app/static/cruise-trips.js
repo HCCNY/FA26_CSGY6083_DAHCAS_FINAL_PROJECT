@@ -13,6 +13,19 @@ const submitButton = form.querySelector('button[type="submit"]');
 let ships = [];
 let ports = [];
 let submitting = false;
+let currentPage = 1;
+let focusTripId = null; // set by /admin/cruise-trips?book=ID so that trip is on screen
+
+const tripSort = document.querySelector("#trip-sort");
+const filterShip = document.querySelector("#filter-ship");
+const filterStart = document.querySelector("#filter-start");
+const filterEnd = document.querySelector("#filter-end");
+const clearTripFilters = document.querySelector("#clear-trip-filters");
+const tripPager = document.querySelector("#trip-pager");
+const tripPrev = document.querySelector("#trip-prev");
+const tripNext = document.querySelector("#trip-next");
+const tripPageLabel = document.querySelector("#trip-page-label");
+const tripFilterControls = [tripSort, filterShip, filterStart, filterEnd];
 
 async function requestJson(url, options) {
   const response = await fetch(url, options);
@@ -163,32 +176,41 @@ async function verifyPortStops(tripId, expectedStops) {
   return matches;
 }
 
-async function loadTrips() {
+async function loadTrips(page = currentPage) {
   listMessage.textContent = "Loading scheduled trips...";
+  const params = new URLSearchParams({ sort: tripSort.value, page });
+  if (filterShip.value) params.set("ship_id", filterShip.value);
+  if (filterStart.value) params.set("start_from", filterStart.value);
+  if (filterEnd.value) params.set("end_to", filterEnd.value);
+  if (focusTripId) params.set("trip_id", focusTripId);
   try {
-    const response = await fetch("/current_trips");
-    const data = await response.json();
-    if (!response.ok && !(response.status === 404 && data.detail === "No current cruise trips found")) {
-      throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${response.status}`);
-    }
-    const trips = response.ok ? data.trips : [];
-    const stopData = await requestJson("/current_port_stops");
-    renderTrips(trips, stopData.port_stops);
+    const data = await requestJson(`/api/admin/trips?${params}`);
+    renderTrips(data);
     listMessage.textContent = "";
   } catch (error) {
     tripList.replaceChildren();
     tripCount.textContent = "";
+    tripPager.hidden = true;
     listMessage.textContent = `Couldn't load scheduled trips: ${error.message}. Refresh the page to retry.`;
   }
 }
 
-function renderTrips(trips, stops) {
+function renderTrips(data) {
+  const trips = data.trips;
   tripList.replaceChildren();
-  tripCount.textContent = `${trips.length} ${trips.length === 1 ? "trip" : "trips"}`;
+  tripCount.textContent = `${data.total} ${data.total === 1 ? "trip" : "trips"}`;
+  currentPage = data.page;
+  tripPager.hidden = data.pages <= 1;
+  tripPageLabel.textContent = `Page ${data.page} of ${data.pages}`;
+  tripPrev.disabled = data.page <= 1;
+  tripNext.disabled = data.page >= data.pages;
   if (trips.length === 0) {
     const emptyState = document.createElement("p");
     emptyState.className = "empty-state-message";
-    emptyState.textContent = "There are no scheduled trips yet.";
+    const filtered = tripFilterControls.some((c) => c.value !== (c.options?.[0]?.value ?? "")) || focusTripId;
+    emptyState.textContent = filtered
+      ? "No trips match these filters."
+      : "There are no scheduled trips yet.";
     tripList.append(emptyState);
     return;
   }
@@ -210,7 +232,7 @@ function renderTrips(trips, stops) {
       `${formatDate(trip.START_DATE)} – ${formatDate(trip.END_DATE)} · ${nights} nights · Trip ${trip.TRIP_ID}`;
     const itinerary = document.createElement("ol");
     itinerary.className = "trip-itinerary";
-    for (const stop of stops.filter((stop) => stop.TRIP_ID === trip.TRIP_ID)) {
+    for (const stop of trip.stops) {
       const stopItem = document.createElement("li");
       const portName = portNames.get(stop.PORT_ID) ?? `Port ${stop.PORT_ID}`;
       stopItem.textContent =
@@ -263,6 +285,17 @@ function renderTrips(trips, stops) {
 }
 
 addStopButton.addEventListener("click", addPortStop);
+
+for (const control of tripFilterControls) {
+  control.addEventListener("change", () => loadTrips(1));
+}
+clearTripFilters.addEventListener("click", () => {
+  for (const control of tripFilterControls) control.value = control.options?.[0]?.value ?? "";
+  focusTripId = null;
+  loadTrips(1);
+});
+tripPrev.addEventListener("click", () => loadTrips(currentPage - 1));
+tripNext.addEventListener("click", () => loadTrips(currentPage + 1));
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -382,6 +415,8 @@ async function initialize() {
       option.value = ship.SHIP_ID;
       option.textContent = ship.SHIP_NAME;
       shipSelect.append(option);
+      const filterOption = option.cloneNode(true);
+      filterShip.append(filterOption);
     }
     shipSelect.disabled = ships.length === 0;
     addStopButton.disabled = ports.length === 0;
@@ -390,7 +425,9 @@ async function initialize() {
     tripMessage.textContent = ships.length === 0 || ports.length === 0
       ? "Add at least one ship and one port before creating a trip."
       : "";
-    await loadTrips();
+    const requested = Number(new URLSearchParams(window.location.search).get("book"));
+    if (requested) focusTripId = requested;
+    await loadTrips(1);
     openRequestedBooking();
   } catch (error) {
     tripMessage.textContent = `Couldn't load ships or ports: ${error.message}. Refresh the page to retry.`;
