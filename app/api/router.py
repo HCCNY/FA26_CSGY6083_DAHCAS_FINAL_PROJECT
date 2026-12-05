@@ -6,6 +6,7 @@ its router here, and include it below.
 
 from fastapi import APIRouter
 from app.api.routes.admin import router as admin_router
+from app.api.routes.admin_bookings import router as admin_bookings_router
 from app.api.routes.payments import router as payments_router
 from app.api.routes.auth import router as auth_router
 from app.api.current_port_stops import router as current_port_stops_router
@@ -34,6 +35,7 @@ api_router = APIRouter()
 api_router.include_router(home_router)
 api_router.include_router(auth_router)
 api_router.include_router(admin_router)
+api_router.include_router(admin_bookings_router)
 api_router.include_router(payments_router)
 api_router.include_router(health_router)
 

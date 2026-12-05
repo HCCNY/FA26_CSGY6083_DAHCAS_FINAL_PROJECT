@@ -116,6 +116,36 @@ def make_payment(
     return updated.as_dict()
 
 
+@router.get("/api/my-trips")
+def my_trips(
+    current_user: AuthenticatedUser = Depends(require_authenticated),
+) -> dict:
+    """The signed-in customer's group's bookings, for the dashboard's trip list."""
+    # An admin has no travel group of their own, so they have no trips.
+    if current_user.group_id is None:
+        return {"trips": []}
+    try:
+        lines = list_bookings(current_user.group_id)
+    except (mysql.connector.Error, KeyError, ValueError, InvalidOperation) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not load your trips from MySQL",
+        ) from exc
+    return {
+        "trips": [
+            {
+                "booking_id": line.booking_id,
+                "ship_name": line.ship_name,
+                "start_date": line.start_date.isoformat(),
+                "end_date": line.end_date.isoformat(),
+                "nights": line.payments.nights,
+                "balance": str(line.payments.balance),
+            }
+            for line in lines
+        ]
+    }
+
+
 # --- the page a customer actually uses --------------------------------------
 
 

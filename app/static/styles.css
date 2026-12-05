@@ -1700,3 +1700,14 @@ select option {
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Admin: manage bookings search ------------------------------------------------ */
+
+.booking-search-row {
+  display: flex;
+  gap: 12px;
+}
+
+.booking-search-row .booking-input {
+  flex: 1;
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#155eef" />
+    <title>Manage Bookings | ADH Cruises</title>
+    <link rel="stylesheet" href="../static/styles.css?v=12" />
+    <script src="../static/admin-bookings.js?v=1" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="ADH Cruises home">ADH Cruises</a>
+      <nav class="navigation" aria-label="Main navigation">
+        <a class="nav-link" href="/admin/dashboard">Admin dashboard</a>
+        <a class="button button-light" href="/logout">Sign Out</a>
+      </nav>
+    </header>
+
+    <main class="dashboard">
+      <a class="back-link" href="/admin/dashboard">&larr; Back to admin dashboard</a>
+      <section class="dashboard-heading">
+        <p class="section-label">ADMINISTRATION</p>
+        <h1>Manage bookings</h1>
+        <p class="page-description">
+          Search by a customer's name to see their group's bookings, and cancel a booking
+          when the customer asks.
+        </p>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="booking-search-heading">
+        <h2 id="booking-search-heading">Find a customer</h2>
+        <form id="search-form" class="booking-search" role="search">
+          <label for="search-name" class="booking-label">Customer name</label>
+          <div class="booking-search-row">
+            <input id="search-name" class="booking-input" type="search" maxlength="80"
+                   placeholder="First name, last name, or both" autocomplete="off" />
+            <button class="button button-primary" type="submit">Search</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="booking-list-heading">
+        <div class="section-heading">
+          <h2 id="booking-list-heading">Bookings</h2>
+          <span id="booking-count" class="trip-count"></span>
+        </div>
+        <div class="trip-list" id="booking-list"></div>
+        <p id="booking-message" class="trip-message" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+  </body>
+</html>

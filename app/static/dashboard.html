@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#155eef" />
     <title>My Dashboard | ADH Cruises</title>
     <link rel="stylesheet" href="../static/styles.css?v=11" />
+    <script src="../static/dashboard.js?v=1" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -28,7 +29,9 @@
             <h2>Your trips</h2>
           </div>
         </div>
-        <article class="empty-state">
+        <div class="trip-list" id="trip-list"></div>
+        <p id="trip-message" class="trip-message" role="status" aria-live="polite"></p>
+        <article class="empty-state" id="empty-trips" hidden>
           <h3>No trips booked yet</h3>
           <p>When you book a cruise, your trip details will appear here.</p>
           <a class="button button-primary" href="/">Explore cruises</a>

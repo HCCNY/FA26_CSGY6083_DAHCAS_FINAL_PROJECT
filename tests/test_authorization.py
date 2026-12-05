@@ -10,7 +10,7 @@ from main import app
 from tests.fake_mysql import FakeAuthDatabase
 from tests.helpers import login
 
-ADMIN_PAGES = ("/admin/dashboard", "/admin/cruise-trips")
+ADMIN_PAGES = ("/admin/dashboard", "/admin/cruise-trips", "/admin/bookings")
 
 
 @pytest.fixture
@@ -37,6 +37,8 @@ def test_anonymous_visitors_are_sent_to_login_or_rejected(fake_db):
 
     assert client.get("/auth/me").status_code == 401
     assert client.get("/api/admin/status").status_code == 401
+    assert client.get("/api/admin/bookings").status_code == 401
+    assert client.delete("/api/admin/bookings/1").status_code == 401
 
 
 def test_customer_can_use_customer_pages_but_not_admin_pages(fake_db):
@@ -51,6 +53,8 @@ def test_customer_can_use_customer_pages_but_not_admin_pages(fake_db):
     for page in ADMIN_PAGES:
         assert client.get(page, follow_redirects=False).status_code == 403, page
     assert client.get("/api/admin/status").status_code == 403
+    assert client.get("/api/admin/bookings").status_code == 403
+    assert client.delete("/api/admin/bookings/1").status_code == 403
 
 
 def test_admin_can_use_admin_pages(fake_db):

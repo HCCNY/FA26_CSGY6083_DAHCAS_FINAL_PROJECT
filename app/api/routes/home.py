@@ -67,3 +67,10 @@ def admin_cruise_trips(
     current_user: AuthenticatedUser | None = Depends(get_current_user),
 ):
     return _protected_page(current_user, "admin-cruise-trips.html", admin_only=True)
+
+
+@router.get("/admin/bookings", include_in_schema=False)
+def admin_bookings(
+    current_user: AuthenticatedUser | None = Depends(get_current_user),
+):
+    return _protected_page(current_user, "admin-bookings.html", admin_only=True)
