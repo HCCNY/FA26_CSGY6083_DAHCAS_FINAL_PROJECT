@@ -3,6 +3,20 @@ const nameInput = document.querySelector("#search-name");
 const list = document.querySelector("#booking-list");
 const count = document.querySelector("#booking-count");
 const message = document.querySelector("#booking-message");
+const statusFilter = document.querySelector("#status-filter");
+const paymentFilter = document.querySelector("#payment-filter");
+const startFrom = document.querySelector("#start-from");
+const startTo = document.querySelector("#start-to");
+const bookedWithin = document.querySelector("#booked-within");
+const sortSelect = document.querySelector("#sort");
+const clearFilters = document.querySelector("#clear-filters");
+const filterControls = [statusFilter, paymentFilter, startFrom, startTo, bookedWithin, sortSelect];
+const pager = document.querySelector("#pager");
+const prevPage = document.querySelector("#prev-page");
+const nextPage = document.querySelector("#next-page");
+const pageLabel = document.querySelector("#page-label");
+
+let currentPage = 1;
 
 async function requestJson(url, options) {
   const response = await fetch(url, options);
@@ -26,9 +40,15 @@ const formatDate = (date) =>
 const dollars = (amount) =>
   Number(amount).toLocaleString(undefined, { style: "currency", currency: "USD" });
 
-function render(bookings, searched) {
+function render(data, searched) {
+  const bookings = data.bookings;
   list.replaceChildren();
-  count.textContent = `${bookings.length} ${bookings.length === 1 ? "booking" : "bookings"}`;
+  count.textContent = `${data.total} ${data.total === 1 ? "booking" : "bookings"}`;
+  currentPage = data.page;
+  pager.hidden = data.pages <= 1;
+  pageLabel.textContent = `Page ${data.page} of ${data.pages}`;
+  prevPage.disabled = data.page <= 1;
+  nextPage.disabled = data.page >= data.pages;
   if (bookings.length === 0) {
     message.textContent = searched
       ? `No bookings found for "${searched}".`
@@ -77,7 +97,7 @@ function render(bookings, searched) {
         const result = await requestJson(`/api/admin/bookings/${b.booking_id}`, {
           method: "DELETE",
         });
-        await search();
+        await search(currentPage);
         message.textContent =
           `Booking ${result.booking_id} cancelled.` +
           (Number(result.refund_due) > 0 ? ` Refund due: ${dollars(result.refund_due)}.` : "");
@@ -93,21 +113,42 @@ function render(bookings, searched) {
   }
 }
 
-async function search() {
+async function search(page = 1) {
   const name = nameInput.value.trim();
+  const params = new URLSearchParams({
+    name,
+    status: statusFilter.value,
+    payment: paymentFilter.value,
+    booked_within: bookedWithin.value,
+    sort: sortSelect.value,
+    page,
+  });
+  if (startFrom.value) params.set("start_from", startFrom.value);
+  if (startTo.value) params.set("start_to", startTo.value);
   try {
-    const data = await requestJson(`/api/admin/bookings?name=${encodeURIComponent(name)}`);
-    render(data.bookings, name);
+    const data = await requestJson(`/api/admin/bookings?${params}`);
+    render(data, name);
   } catch (error) {
     list.replaceChildren();
     count.textContent = "";
+    pager.hidden = true;
     message.textContent = `Couldn't load bookings: ${error.message}`;
   }
 }
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  search();
+  search(1);
 });
+for (const control of filterControls) {
+  control.addEventListener("change", () => search(1));
+}
+clearFilters.addEventListener("click", () => {
+  nameInput.value = "";
+  for (const control of filterControls) control.value = control.options?.[0]?.value ?? "";
+  search(1);
+});
+prevPage.addEventListener("click", () => search(currentPage - 1));
+nextPage.addEventListener("click", () => search(currentPage + 1));
 
-search();
+search(1);

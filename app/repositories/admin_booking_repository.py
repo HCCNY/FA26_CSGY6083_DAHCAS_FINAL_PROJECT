@@ -1,29 +1,77 @@
 """Admin booking management: find a customer's bookings and cancel one."""
 
+from datetime import date
 from decimal import Decimal
 
 from app.database.session import db_cursor, db_transaction, decode_db_value
 from app.repositories.payment_repository import BookingNotFoundError, get_booking_payments
 
+PAGE_SIZE = 20
+STATUSES = ("all", "upcoming", "past")
+PAYMENTS = ("all", "unpaid", "paid")
+BOOKED_WITHIN_DAYS = (0, 7, 30, 90)  # 0 = any time
+SORTS = ("default", "trip_asc", "trip_desc", "booked_desc", "balance_desc")
+
 # A booking belongs to a travel group, so searching by a customer's name finds
-# every booking of that customer's group. An empty search lists every booking.
+# every booking of that customer's group. Searching by ship name finds every
+# booking on that ship. An empty search matches every booking.
 # Values are always passed as %s placeholders, never formatted into the SQL.
-_SEARCH_BOOKINGS = """
-    SELECT b.BOOKING_ID, b.INVOICE_DATE, b.GROUP_ID, b.STATEROOM_ID,
-           t.START_DATE, t.END_DATE, s.SHIP_NAME, st.SR_TYPE_NAME
+# The only text joined into the SQL is the fixed status/order snippets below,
+# chosen from this table, never from user input.
+_FROM_WHERE = """
     FROM ADH_BOOKING b
     JOIN ADH_TRIP t ON t.TRIP_ID = b.TRIP_ID
     JOIN ADH_CRUISE_SHIP s ON s.SHIP_ID = t.SHIP_ID
     JOIN ADH_STATEROOM sr ON sr.STATEROOM_ID = b.STATEROOM_ID
     JOIN ADH_STATEROOM_TYPE st ON st.SR_TYPE_ID = sr.SR_TYPE_ID
-    WHERE %s = '' OR b.GROUP_ID IN (
+    WHERE (%s = '' OR s.SHIP_NAME LIKE %s OR b.GROUP_ID IN (
         SELECT c.GROUP_ID FROM ADH_CUSTOMER c
         WHERE CONCAT(c.F_NAME, ' ', c.L_NAME) LIKE %s
            OR CONCAT(c.L_NAME, ' ', c.F_NAME) LIKE %s
            OR CONCAT(c.L_NAME, ', ', c.F_NAME) LIKE %s
-    )
-    ORDER BY t.START_DATE, b.BOOKING_ID
+    ))
 """
+
+# upcoming = hasn't finished sailing yet; past = already finished.
+_STATUS_SQL = {
+    "all": "",
+    "upcoming": " AND t.END_DATE >= CURDATE()",
+    "past": " AND t.END_DATE < CURDATE()",
+}
+
+# What is still owed on a booking, worked out in SQL so it can filter and sort a
+# page of results. Same rules as payment_repository: the room costs nights x
+# price; a package costs its rate x nights if per night ('N'), else once ('T').
+_NIGHTS = "DATEDIFF(t.END_DATE, t.START_DATE)"
+_BALANCE_SQL = f"""(
+    {_NIGHTS} * b.STATEROOM_PRICE_PER_NIGHT
+    + COALESCE((SELECT SUM(p.RATE * IF(p.RATE_TYPE = 'N', {_NIGHTS}, 1))
+                FROM ADH_PACKAGE_BOOKED pb
+                JOIN ADH_PACKAGE p ON p.PACKAGE_ID = pb.PACKAGE_ID
+                WHERE pb.BOOKING_ID = b.BOOKING_ID), 0)
+    - COALESCE((SELECT SUM(x.PAYMENT_AMOUNT) FROM ADH_TRANSACTION x
+                WHERE x.BOOKING_ID = b.BOOKING_ID), 0)
+)"""
+_PAYMENT_SQL = {
+    "all": "",
+    "unpaid": f" AND {_BALANCE_SQL} > 0",
+    "paid": f" AND {_BALANCE_SQL} <= 0",
+}
+
+_ORDER_SQL = {
+    "trip_asc": " ORDER BY t.START_DATE, b.BOOKING_ID",
+    "trip_desc": " ORDER BY t.START_DATE DESC, b.BOOKING_ID DESC",
+    "booked_desc": " ORDER BY b.INVOICE_DATE DESC, b.BOOKING_ID DESC",
+    "balance_desc": f" ORDER BY {_BALANCE_SQL} DESC, b.BOOKING_ID DESC",
+}
+# With no sort chosen: upcoming trips soonest first, everything else newest first.
+_DEFAULT_SORT = {"all": "trip_desc", "upcoming": "trip_asc", "past": "trip_desc"}
+
+_SELECT_COLUMNS = """
+    SELECT b.BOOKING_ID, b.INVOICE_DATE, b.GROUP_ID, b.STATEROOM_ID,
+           t.START_DATE, t.END_DATE, s.SHIP_NAME, st.SR_TYPE_NAME
+"""
+_COUNT_COLUMNS = "SELECT COUNT(*)"
 
 _SELECT_TRAVELERS = """
     SELECT F_NAME, L_NAME FROM ADH_CUSTOMER WHERE GROUP_ID = %s
@@ -43,12 +91,59 @@ def _like_pattern(text: str) -> str:
     return f"%{escaped}%"
 
 
-def search_bookings(name: str) -> list[dict]:
-    """Bookings whose travel group has a customer matching name (all if blank)."""
+def search_bookings(
+    name: str,
+    status: str = "all",
+    page: int = 1,
+    *,
+    payment: str = "all",
+    start_from: date | None = None,
+    start_to: date | None = None,
+    booked_within: int = 0,
+    sort: str = "default",
+) -> dict:
+    """One page (PAGE_SIZE) of bookings matching the search text and filters.
+
+    Returns the bookings plus total, page and pages so the page can show a pager.
+    """
+    if status not in STATUSES:
+        raise ValueError(f"Unknown status filter: {status!r}")
+    if payment not in PAYMENTS:
+        raise ValueError(f"Unknown payment filter: {payment!r}")
+    if sort not in SORTS:
+        raise ValueError(f"Unknown sort: {sort!r}")
+    if booked_within not in BOOKED_WITHIN_DAYS:
+        raise ValueError(f"Unknown booked-within value: {booked_within!r}")
+
     name = " ".join(name.split())
     pattern = _like_pattern(name)
+    params: list = [name, pattern, pattern, pattern, pattern]
+
+    # Fixed SQL snippets only; every user value goes in through params.
+    where = _STATUS_SQL[status] + _PAYMENT_SQL[payment]
+    if start_from is not None:
+        where += " AND t.START_DATE >= %s"
+        params.append(start_from)
+    if start_to is not None:
+        where += " AND t.START_DATE <= %s"
+        params.append(start_to)
+    if booked_within:
+        where += " AND b.INVOICE_DATE >= DATE_SUB(CURDATE(), INTERVAL %s DAY)"
+        params.append(int(booked_within))
+    order = _ORDER_SQL[_DEFAULT_SORT[status] if sort == "default" else sort]
+    match = tuple(params)
+
     with db_cursor() as cursor:
-        cursor.execute(_SEARCH_BOOKINGS, (name, pattern, pattern, pattern))
+        cursor.execute(_COUNT_COLUMNS + _FROM_WHERE + where, match)
+        total = int(cursor.fetchone()[0])
+        cursor.fetchall()
+        pages = max(1, -(-total // PAGE_SIZE))
+        page = min(max(1, int(page)), pages)
+
+        cursor.execute(
+            _SELECT_COLUMNS + _FROM_WHERE + where + order + " LIMIT %s OFFSET %s",
+            match + (PAGE_SIZE, (page - 1) * PAGE_SIZE),
+        )
         rows = cursor.fetchall()
         bookings = []
         travelers: dict[int, list[str]] = {}
@@ -82,7 +177,7 @@ def search_bookings(name: str) -> list[dict]:
             total_paid=str(summary.total_paid),
             balance=str(summary.balance),
         )
-    return bookings
+    return {"bookings": bookings, "total": total, "page": page, "pages": pages}
 
 
 def cancel_booking(booking_id: int) -> dict:

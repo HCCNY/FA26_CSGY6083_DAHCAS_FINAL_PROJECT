@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#155eef" />
     <title>Manage Bookings | ADH Cruises</title>
-    <link rel="stylesheet" href="../static/styles.css?v=12" />
-    <script src="../static/admin-bookings.js?v=1" defer></script>
+    <link rel="stylesheet" href="../static/styles.css?v=15" />
+    <script src="../static/admin-bookings.js?v=3" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -23,30 +23,81 @@
         <p class="section-label">ADMINISTRATION</p>
         <h1>Manage bookings</h1>
         <p class="page-description">
-          Search by a customer's name to see their group's bookings, and cancel a booking
+          Search by a customer's name or a cruise ship to see its bookings, and cancel a booking
           when the customer asks.
         </p>
       </section>
 
       <section class="dashboard-section" aria-labelledby="booking-search-heading">
-        <h2 id="booking-search-heading">Find a customer</h2>
+        <h2 id="booking-search-heading">Find bookings</h2>
         <form id="search-form" class="booking-search" role="search">
-          <label for="search-name" class="booking-label">Customer name</label>
+          <label for="search-name" class="booking-label">Customer name or cruise ship</label>
           <div class="booking-search-row">
             <input id="search-name" class="booking-input" type="search" maxlength="80"
-                   placeholder="First name, last name, or both" autocomplete="off" />
+                   placeholder="Customer name or ship name" autocomplete="off" />
             <button class="button button-primary" type="submit">Search</button>
           </div>
+          <div class="booking-filters">
+            <div>
+              <label for="status-filter" class="booking-label">Trips</label>
+              <select id="status-filter" class="booking-input">
+                <option value="all">All bookings</option>
+                <option value="upcoming">Upcoming trips</option>
+                <option value="past">Past trips</option>
+              </select>
+            </div>
+            <div>
+              <label for="payment-filter" class="booking-label">Payment</label>
+              <select id="payment-filter" class="booking-input">
+                <option value="all">Any payment status</option>
+                <option value="unpaid">Balance due</option>
+                <option value="paid">Paid in full</option>
+              </select>
+            </div>
+            <div>
+              <label for="start-from" class="booking-label">Trip starts from</label>
+              <input id="start-from" class="booking-input" type="date" />
+            </div>
+            <div>
+              <label for="start-to" class="booking-label">Trip starts until</label>
+              <input id="start-to" class="booking-input" type="date" />
+            </div>
+            <div>
+              <label for="booked-within" class="booking-label">Booked</label>
+              <select id="booked-within" class="booking-input">
+                <option value="0">Any time</option>
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="90">Last 90 days</option>
+              </select>
+            </div>
+          </div>
+          <button id="clear-filters" class="button button-secondary" type="button">Clear filters</button>
         </form>
       </section>
 
       <section class="dashboard-section" aria-labelledby="booking-list-heading">
         <div class="section-heading">
           <h2 id="booking-list-heading">Bookings</h2>
-          <span id="booking-count" class="trip-count"></span>
+          <div class="booking-heading-tools">
+            <span id="booking-count" class="trip-count"></span>
+            <label for="sort" class="booking-sort-label">Sort by</label>
+            <select id="sort" class="booking-input booking-sort">
+              <option value="default">Default</option>
+              <option value="trip_asc">Trip date: soonest first</option>
+              <option value="trip_desc">Trip date: latest first</option>
+              <option value="booked_desc">Recently booked</option>
+              <option value="balance_desc">Highest balance</option>
+            </select>
+          </div>
         </div>
         <div class="trip-list" id="booking-list"></div>
         <p id="booking-message" class="trip-message" role="status" aria-live="polite"></p>
+        <nav id="pager" class="booking-pager" aria-label="Booking pages" hidden>
+          <button id="prev-page" class="button button-secondary" type="button">&larr; Previous</button>
+          <span id="page-label"></span>
+          <button id="next-page" class="button button-secondary" type="button">Next &rarr;</button>
+        </nav>
       </section>
     </main>
   </body>
