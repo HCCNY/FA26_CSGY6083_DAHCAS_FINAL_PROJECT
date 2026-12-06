@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#155eef" />
     <title>Manage Bookings | ADH Cruises</title>
     <link rel="stylesheet" href="../static/styles.css?v=19" />
-    <script src="../static/admin-bookings.js?v=6" defer></script>
+    <script src="../static/admin-bookings.js?v=7" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -23,7 +23,7 @@
         <p class="section-label">ADMINISTRATION</p>
         <h1>Manage bookings</h1>
         <p class="page-description">
-          Search by a customer's name or a cruise ship to see its bookings, and cancel a booking
+          Search by a customer's name, a cruise ship or a booking number to see its bookings, and cancel a booking
           when the customer asks.
         </p>
       </section>
@@ -31,10 +31,10 @@
       <section class="dashboard-section" aria-labelledby="booking-search-heading">
         <h2 id="booking-search-heading">Find bookings</h2>
         <form id="search-form" class="booking-search" role="search">
-          <label for="search-name" class="booking-label">Customer name or cruise ship</label>
+          <label for="search-name" class="booking-label">Customer name, cruise ship or booking number</label>
           <div class="booking-search-row">
             <input id="search-name" class="booking-input" type="search" maxlength="80"
-                   placeholder="Customer name or ship name" autocomplete="off" />
+                   placeholder="Customer name, ship name or Booking 1023" autocomplete="off" />
             <button class="button button-primary" type="submit">Search</button>
           </div>
           <div class="booking-filters">

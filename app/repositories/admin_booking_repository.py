@@ -1,5 +1,6 @@
 """Admin booking management: find a customer's bookings and cancel one."""
 
+import re
 from datetime import date
 from datetime import date
 from decimal import Decimal
@@ -37,7 +38,7 @@ _FROM_WHERE = """
         WHERE CONCAT(c.F_NAME, ' ', c.L_NAME) LIKE %s
            OR CONCAT(c.L_NAME, ' ', c.F_NAME) LIKE %s
            OR CONCAT(c.L_NAME, ', ', c.F_NAME) LIKE %s
-    ))
+    ) OR b.BOOKING_ID = %s)
 """
 
 # upcoming = hasn't finished sailing yet; past = already finished.
@@ -93,6 +94,16 @@ _DELETE_PAYMENTS = "DELETE FROM ADH_TRANSACTION WHERE BOOKING_ID = %s"
 _DELETE_BOOKING = "DELETE FROM ADH_BOOKING WHERE BOOKING_ID = %s"
 
 
+# "Booking 1023", "booking #1023", "#1023" or just "1023" find booking 1023.
+_BOOKING_NUMBER = re.compile(r"^(?:booking\s*#?\s*|#\s*)?(\d{1,9})$", re.IGNORECASE)
+
+
+def _booking_number(text: str) -> int:
+    """The booking number the text asks for, or -1 (matches nothing) if it isn't one."""
+    match = _BOOKING_NUMBER.match(text.strip())
+    return int(match.group(1)) if match else -1
+
+
 def _like_pattern(text: str) -> str:
     """'%text%' with LIKE's own wildcards in the text made literal."""
     escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -125,7 +136,7 @@ def search_bookings(
 
     name = " ".join(name.split())
     pattern = _like_pattern(name)
-    params: list = [name, pattern, pattern, pattern, pattern]
+    params: list = [name, pattern, pattern, pattern, pattern, _booking_number(name)]
 
     # Fixed SQL snippets only; every user value goes in through params.
     where = _STATUS_SQL[status] + _PAYMENT_SQL[payment]
