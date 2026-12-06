@@ -81,3 +81,10 @@ def admin_customers(
     current_user: AuthenticatedUser | None = Depends(get_current_user),
 ):
     return _protected_page(current_user, "admin-customers.html", admin_only=True)
+
+
+@router.get("/admin/ships", include_in_schema=False)
+def admin_ships(
+    current_user: AuthenticatedUser | None = Depends(get_current_user),
+):
+    return _protected_page(current_user, "admin-ships.html", admin_only=True)

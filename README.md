@@ -325,9 +325,7 @@ afterwards to put the dummy data back.
 
 | Method | Route | Description |
 | --- | --- | --- |
-| `POST` | `/create_cruise` | Creates a ship. JSON body: `ship_name`, `no_of_floors`; MySQL generates `ship_id`. |
 | `GET` | `/get_cruises` | Returns all ships with `SHIP_ID`, `SHIP_NAME`, and `NO_OF_FLOORS`. |
-| `DELETE` | `/delete_cruise/{ship_id}` | Deletes a ship by ID. A ship referenced by a trip cannot be deleted. |
 
 ### Ports
 
@@ -372,6 +370,9 @@ in SQL. Edits that can change money run in one transaction.
 | `GET` | `/api/admin/customers` | Customers, paged, with `name` search (name, email or username). |
 | `PUT` | `/api/admin/customers/{customer_id}` | Edit a customer's details. Customers with a login must be 18 or older. |
 | `DELETE` | `/api/admin/customers/{customer_id}` | Delete a customer and their login. If they are the only person in their travel group, the group's bookings are removed too. |
+| `GET` | `/api/admin/ships` | One page (20) of ships with floors, rooms by type and trip count, plus the room types a new ship can use. `sort`: `name_asc` (default), `name_desc`, `floors_*`, `rooms_*`, `trips_*`; `page`. |
+| `POST` | `/api/admin/ships` | Add a ship and its staterooms in one transaction. JSON body: `ship_name`, `no_of_floors` (1 to 99), `rooms` as a list of `{sr_type_id, count}`. Needs at least one room; names must be unique. Rooms are spread over the ship's four parts. |
+| `DELETE` | `/api/admin/ships/{ship_id}` | Remove a ship and its rooms. Refused (409) while the ship has trips. |
 | `GET` | `/api/admin/trips` | Search trips, with filters `ship_id`, `start_from`, `end_to`, `trip_id` and sorts by nights, ship name and start date; paged. |
 | `PATCH` | `/api/admin/trips/{trip_id}/dates` | Change a trip's dates. A trip that has sailed keeps its start date but its end date can change. |
 | `PATCH` | `/api/admin/trips/{trip_id}/stops/{stop_no}` | Change a port stop's dates, including on a trip that has sailed (delays). |
@@ -400,6 +401,7 @@ These three are form routes, so they are hidden from Swagger like `/login`.
 | `/my-bookings` | A customer's bookings: pay, change a trip, see payments and refunds |
 | `/account` | My account: edit details and change password |
 | `/admin/dashboard` | Admin dashboard |
+| `/admin/ships` | Add a cruise ship with its rooms, and remove ships that have no trips |
 | `/admin/bookings` | Search, filter, sort, edit and cancel bookings (20 per page) |
 | `/admin/customers` | Search, edit and delete customers (20 per page) |
 | `/admin/cruise-trips` | Create trips (ship, dates, a nightly price for each room type, port stops), remove them, edit their dates and port stops, and book them for a group. Searchable, filterable and paged. |

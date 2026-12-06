@@ -13,18 +13,16 @@ from tests.helpers import login
 LOCKED_ROUTES = (
     ("post", "/create_trip"),
     ("post", "/create_port"),
-    ("post", "/create_cruise"),
     ("post", "/create_port_stop"),
     ("delete", "/delete_trip/999999"),
     ("delete", "/delete_port/999999"),
-    ("delete", "/delete_cruise/999999"),
     ("delete", "/delete_port_stop/999999/1"),
     ("patch", "/api/admin/trips/999999/dates"),
     ("patch", "/api/admin/trips/999999/stops/1"),
     ("delete", "/api/admin/trips/999999/stops/1"),
 )
 
-ADMIN_PAGES = ("/admin/dashboard", "/admin/cruise-trips", "/admin/bookings", "/admin/customers")
+ADMIN_PAGES = ("/admin/dashboard", "/admin/cruise-trips", "/admin/bookings", "/admin/customers", "/admin/ships")
 
 
 @pytest.fixture
@@ -61,6 +59,9 @@ def test_anonymous_visitors_are_sent_to_login_or_rejected(fake_db):
     assert client.delete("/api/admin/customers/1").status_code == 401
     assert client.put("/api/admin/customers/1", json={}).status_code == 401
     assert client.delete("/api/admin/bookings/1").status_code == 401
+    assert client.get("/api/admin/ships").status_code == 401
+    assert client.post("/api/admin/ships", json={}).status_code == 401
+    assert client.delete("/api/admin/ships/1").status_code == 401
 
 
 def test_customer_can_use_customer_pages_but_not_admin_pages(fake_db):
@@ -83,6 +84,9 @@ def test_customer_can_use_customer_pages_but_not_admin_pages(fake_db):
     assert client.delete("/api/admin/customers/1").status_code == 403
     assert client.put("/api/admin/customers/1", json={}).status_code == 403
     assert client.delete("/api/admin/bookings/1").status_code == 403
+    assert client.get("/api/admin/ships").status_code == 403
+    assert client.post("/api/admin/ships", json={}).status_code == 403
+    assert client.delete("/api/admin/ships/1").status_code == 403
 
 
 def test_create_and_delete_routes_are_admin_only(fake_db):
