@@ -2119,3 +2119,145 @@ select option {
 .voyage-arrows.is-idle {
   visibility: hidden;
 }
+
+/* Admin insights charts (drawn as SVG by admin-insights.js) */
+.chart-panel {
+  padding: 22px 24px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  backdrop-filter: var(--blur);
+  box-shadow: var(--shadow);
+}
+
+.chart-title {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 500;
+}
+
+.chart-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.kpi-label {
+  color: var(--gold);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.kpi-value {
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-empty {
+  margin: 8px 0;
+  color: var(--muted);
+}
+
+.chart-label,
+.chart-value {
+  font-family: var(--font-body);
+  fill: var(--text);
+}
+
+.chart-label {
+  font-size: 13px;
+}
+
+.chart-value {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chart-tick {
+  font-family: var(--font-body);
+  font-size: 12px;
+  fill: var(--muted);
+}
+
+.chart-axis {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+
+.chart-bar {
+  transition: filter 150ms ease;
+}
+
+.chart-bar:hover {
+  filter: brightness(1.2);
+}
+
+.chart-bar-h {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: chart-grow-x 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.chart-bar-v {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: chart-grow-y 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes chart-grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes chart-grow-y {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-bar-h,
+  .chart-bar-v {
+    animation: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .chart-pair,
+  .kpi-row {
+    grid-template-columns: 1fr;
+  }
+}

@@ -374,6 +374,7 @@ in SQL. Edits that can change money run in one transaction.
 | `GET` | `/api/admin/customers` | Customers, paged, with `name` search (name, email or username). |
 | `PUT` | `/api/admin/customers/{customer_id}` | Edit a customer's details. Customers with a login must be 18 or older. |
 | `DELETE` | `/api/admin/customers/{customer_id}` | Delete a customer and their login. If they are the only person in their travel group, the group's bookings are removed too. |
+| `GET` | `/api/admin/insights` | The numbers behind the Insights charts: bookings per ship, revenue per ship (payments minus refunds), and bookings per month (every month from the first to the last, quiet ones as 0). `ship_month=01..12` and `ship_year=YYYY` limit the two per-ship charts (a month alone means that month in every year; both together mean one month of one year), and `year=YYYY` limits the bookings-per-month chart to that year (January to December); a bad value gets a 422. The per-ship filters and the monthly chart's year are independent. A booking counts in the month its cruise starts. |
 | `GET` | `/api/admin/ports` | One page (20) of ports, each with how many trip stops use it. `sort`: `name_asc` (default), `name_desc`, `stops_*`, `parking_*`; `page`. The Manage ports page adds and deletes ports with `POST /create_port` and `DELETE /delete_port/{id}` (below). |
 | `GET` | `/api/admin/ships` | One page (20) of ships with floors, rooms by type and trip count, plus the room types a new ship can use. `sort`: `name_asc` (default), `name_desc`, `floors_*`, `rooms_*`, `trips_*`; `page`. |
 | `POST` | `/api/admin/ships` | Add a ship and its staterooms in one transaction. JSON body: `ship_name`, `no_of_floors` (1 to 99), `rooms` as a list of `{sr_type_id, count}`. Needs at least one room; names must be unique. Rooms are spread over the ship's four parts. |
@@ -472,6 +473,7 @@ These three are form routes, so they are hidden from Swagger like `/login`.
 | `/account` | My account: edit details and change password |
 | `/forgot-password`, `/reset-password` | Reset a forgotten password with an emailed link |
 | `/admin/dashboard` | Admin dashboard |
+| `/admin/insights` | Bookings per month (filter by year or all years), then a By ship section with totals and bookings and revenue per ship (filter by year and/or month) |
 | `/admin/ports` | List, sort, add and delete ports (20 per page) |
 | `/admin/ships` | Add a cruise ship with its rooms, and remove ships that have no trips |
 | `/admin/bookings` | Search, filter, sort, edit and cancel bookings (20 per page) |
