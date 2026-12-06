@@ -19,6 +19,9 @@ LOCKED_ROUTES = (
     ("delete", "/delete_port/999999"),
     ("delete", "/delete_cruise/999999"),
     ("delete", "/delete_port_stop/999999/1"),
+    ("patch", "/api/admin/trips/999999/dates"),
+    ("patch", "/api/admin/trips/999999/stops/1"),
+    ("delete", "/api/admin/trips/999999/stops/1"),
 )
 
 ADMIN_PAGES = ("/admin/dashboard", "/admin/cruise-trips", "/admin/bookings", "/admin/customers")

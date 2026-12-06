@@ -1765,3 +1765,63 @@ select option {
   display: flex;
   align-items: flex-end;
 }
+
+.trip-date-editor {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.trip-date-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.trip-date-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.stop-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.stop-tools {
+  display: inline-flex;
+  gap: 14px;
+}
+
+.button-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold-bright);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button-link:hover {
+  text-decoration: underline;
+}
+
+.button-link-danger {
+  color: #e57373;
+}
+
+.stop-editor {
+  display: grid;
+  gap: 10px;
+  max-width: 340px;
+  margin: 6px 0 10px;
+}
