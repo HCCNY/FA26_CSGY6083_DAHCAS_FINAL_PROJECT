@@ -435,3 +435,23 @@ database failures are logged in the
 terminal running Uvicorn. The page checks saved stops after a trip is created.
 If verification fails or the stops do not match, check the trip ID and database
 before trying again to avoid creating a duplicate trip.
+
+## Known Limitations
+
+- **Deadlocks:** every code path locks rows in a consistent order, which keeps
+  deadlocks rare. A payment that is still chosen as a deadlock victim (MySQL
+  error 1213) is retried once automatically. Booking edits, customer edits and
+  deletes, and trip edits are not retried: the save is rolled back, nothing is
+  half-saved, and the user sees a "try again" message. This is deliberate, so
+  an admin can check why it failed before saving again.
+- **Cancelling a booking deletes its payment records.** Deleting a customer who
+  is the only person in their travel group cancels the group's bookings the
+  same way. Keeping payments and recording a full refund on cancel is not built.
+- **No way to add travelers to an existing travel group** in the app. A group's
+  members are created at registration (and in the seed data).
+- **Deleting the only adult with a login** in a group can leave minors with no
+  one able to manage the group's bookings.
+- **Editing the end date of a trip that has already sailed** changes the number
+  of nights, and so the total of its bookings.
+- **Ships and ports cannot be edited** after they are created, only added and
+  deleted (and only while no trip uses them).
