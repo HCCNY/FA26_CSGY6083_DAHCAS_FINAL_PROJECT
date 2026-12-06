@@ -286,6 +286,15 @@ accepted only while money is still owed.
 | `POST` | `/my-bookings/pay` | The Pay form on that page. Protected with a CSRF token. |
 | `GET` | `/booking_payments/{booking_id}` | What the booking costs, what has been paid, the balance, and every payment made. Customers see their own group's bookings; admins see all. |
 | `POST` | `/make_payment` | Pay toward a booking. JSON body: `booking_id`, `payment_amount`, `payment_method`. |
+| `GET` | `/api/my-trips` | The signed-in customer's group bookings, for the dashboard's trip list. |
+| `GET` | `/api/my-bookings/{booking_id}/edit-options` | Customers: the free staterooms and packages they can switch to on a booking of their group. |
+| `PUT` | `/api/my-bookings/{booking_id}` | Customers: change a booking's stateroom and packages (the **Change this trip** button). JSON body: `stateroom_id`, `packages`. Needs the `X-CSRF-Token` header. If the new total is lower than what was paid, the extra is refunded automatically. |
+
+Every row of `ADH_TRANSACTION` has a `TRANSACTION_TYPE`: `PAYMENT` or `REFUND`.
+Amounts are never negative; what a customer has paid is payments minus refunds.
+An edit that lowers a booking's total below what was paid adds a `REFUND` row
+(to the method of the latest payment) in the same transaction as the edit.
+Refunds are records only: no money actually moves.
 
 `payment_method` must be one of: Credit Card, Debit Card, Apple Pay, PayPal,
 Gift Card, Bank Transfer.
@@ -347,6 +356,40 @@ afterwards to put the dummy data back.
 | `DELETE` | `/delete_trip/{trip_id}` | Deletes a trip by ID, along with its port stops and room prices. |
 
 
+### Admin management
+
+All of these need an admin session (`401` when signed out, `403` for customers)
+and are listed in Swagger. Lists are paged 20 per page and filtered and sorted
+in SQL. Edits that can change money run in one transaction.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `GET` | `/api/admin/status` | Confirms the caller is an admin. |
+| `GET` | `/api/admin/bookings` | Search bookings by customer name, cruise ship or booking number (`Booking 1023`). Filters: `status`, `payment`, `start_from`, `start_to`, `booked_within`; `sort`; `page`. |
+| `GET` | `/api/admin/bookings/{booking_id}/edit-options` | The staterooms and packages a booking can be changed to. |
+| `PUT` | `/api/admin/bookings/{booking_id}` | Change a booking's stateroom and packages. Returns the new total, paid, balance and any refund made. |
+| `DELETE` | `/api/admin/bookings/{booking_id}` | Cancel a booking (removes it and its payments). |
+| `GET` | `/api/admin/customers` | Customers, paged, with `name` search (name, email or username). |
+| `PUT` | `/api/admin/customers/{customer_id}` | Edit a customer's details. Customers with a login must be 18 or older. |
+| `DELETE` | `/api/admin/customers/{customer_id}` | Delete a customer and their login. If they are the only person in their travel group, the group's bookings are removed too. |
+| `GET` | `/api/admin/trips` | Search trips, with filters `ship_id`, `start_from`, `end_to`, `trip_id` and sorts by nights, ship name and start date; paged. |
+| `PATCH` | `/api/admin/trips/{trip_id}/dates` | Change a trip's dates. A trip that has sailed keeps its start date but its end date can change. |
+| `PATCH` | `/api/admin/trips/{trip_id}/stops/{stop_no}` | Change a port stop's dates, including on a trip that has sailed (delays). |
+| `DELETE` | `/api/admin/trips/{trip_id}/stops/{stop_no}` | Remove a port stop. |
+
+The create and delete routes for ships, ports, port stops and trips (below) are
+admin-only too.
+
+### My account
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `GET` | `/account` | Page where a signed-in user edits their details (customers) and changes their password (everyone). Signed-out visitors go to `/login`. |
+| `POST` | `/account/profile` | The details form. CSRF-protected; same validation as the registration and admin edit forms. Customers only. |
+| `POST` | `/account/password` | The change-password form. Needs the current password; the new one must differ and meet the length rules. |
+
+These three are form routes, so they are hidden from Swagger like `/login`.
+
 ## Application Pages
 
 | Route | Page |
@@ -354,8 +397,12 @@ afterwards to put the dummy data back.
 | `/` | Public home page |
 | `/book-cruise` | Upcoming voyages with route maps and starting prices. Customers book here for their group; admins book for any group. |
 | `/dashboard` | Regular-user dashboard |
+| `/my-bookings` | A customer's bookings: pay, change a trip, see payments and refunds |
+| `/account` | My account: edit details and change password |
 | `/admin/dashboard` | Admin dashboard |
-| `/admin/cruise-trips` | Create trips (ship, dates, a nightly price for each room type, port stops), remove them, and book them for a group |
+| `/admin/bookings` | Search, filter, sort, edit and cancel bookings (20 per page) |
+| `/admin/customers` | Search, edit and delete customers (20 per page) |
+| `/admin/cruise-trips` | Create trips (ship, dates, a nightly price for each room type, port stops), remove them, edit their dates and port stops, and book them for a group. Searchable, filterable and paged. |
 
 Trip, port, and port-stop creation events, trip and port-stop deletions, and
 database failures are logged in the
