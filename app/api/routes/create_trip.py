@@ -5,10 +5,11 @@ from decimal import Decimal
 import logging
 
 import mysql.connector
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.database.mysql import get_connection
+from app.dependencies.auth import require_admin
 from app.api.routes.create_port_stop import PortStopDetails
 
 router = APIRouter(tags=["trips"])
@@ -35,7 +36,7 @@ class TripCreate(BaseModel):
     )
 
 
-@router.post("/create_trip", status_code=status.HTTP_201_CREATED)
+@router.post("/create_trip", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)])
 def create_trip(trip: TripCreate):
     """Create a trip record for an existing cruise ship."""
     logger.info(

@@ -3,17 +3,18 @@
 from dataclasses import Field
 from datetime import date
 from typing import Dict, Union
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 import mysql.connector
 
 from app.database.mysql import get_connection
+from app.dependencies.auth import require_admin
 
 router = APIRouter(tags=["cruise ships"])
 
 
-@router.delete("/delete_cruise/{ship_id}", status_code=status.HTTP_200_OK)
+@router.delete("/delete_cruise/{ship_id}", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin)])
 def delete_cruise(ship_id: int):
     """Delete a cruise ship record."""
     connection = None

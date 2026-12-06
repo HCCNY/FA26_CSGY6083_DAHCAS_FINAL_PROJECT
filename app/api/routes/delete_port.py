@@ -1,14 +1,15 @@
 """Delete a port from the database."""
 
 import mysql.connector
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.database.mysql import get_connection
+from app.dependencies.auth import require_admin
 
 router = APIRouter(tags=["ports"])
 
 
-@router.delete("/delete_port/{port_id}", status_code=status.HTTP_200_OK)
+@router.delete("/delete_port/{port_id}", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin)])
 def delete_port(port_id: int):
     """Delete a port record."""
     connection = None

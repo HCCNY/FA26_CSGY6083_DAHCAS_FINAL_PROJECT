@@ -3,15 +3,16 @@
 import logging
 
 import mysql.connector
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.database.mysql import get_connection
+from app.dependencies.auth import require_admin
 
 router = APIRouter(tags=["port stops"])
 logger = logging.getLogger("uvicorn.error")
 
 
-@router.delete("/delete_port_stop/{trip_id}/{stop_no}", status_code=status.HTTP_200_OK)
+@router.delete("/delete_port_stop/{trip_id}/{stop_no}", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin)])
 def delete_port_stop(trip_id: int, stop_no: int):
     """Delete the stop identified by its trip ID and stop number."""
     connection = None

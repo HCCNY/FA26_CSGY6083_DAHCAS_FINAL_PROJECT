@@ -10,6 +10,17 @@ from main import app
 from tests.fake_mysql import FakeAuthDatabase
 from tests.helpers import login
 
+LOCKED_ROUTES = (
+    ("post", "/create_trip"),
+    ("post", "/create_port"),
+    ("post", "/create_cruise"),
+    ("post", "/create_port_stop"),
+    ("delete", "/delete_trip/999999"),
+    ("delete", "/delete_port/999999"),
+    ("delete", "/delete_cruise/999999"),
+    ("delete", "/delete_port_stop/999999/1"),
+)
+
 ADMIN_PAGES = ("/admin/dashboard", "/admin/cruise-trips", "/admin/bookings", "/admin/customers")
 
 
@@ -61,6 +72,18 @@ def test_customer_can_use_customer_pages_but_not_admin_pages(fake_db):
     assert client.get("/api/admin/customers").status_code == 403
     assert client.delete("/api/admin/customers/1").status_code == 403
     assert client.delete("/api/admin/bookings/1").status_code == 403
+
+
+def test_create_and_delete_routes_are_admin_only(fake_db):
+    """Signed-out visitors get 401 and customers get 403, before any data is touched."""
+    anonymous = TestClient(app)
+    for method, path in LOCKED_ROUTES:
+        assert anonymous.request(method, path, json={}).status_code == 401, path
+
+    customer = TestClient(app)
+    assert login(customer, "maya.cruiser", "CustomerPass!1").status_code == 303
+    for method, path in LOCKED_ROUTES:
+        assert customer.request(method, path, json={}).status_code == 403, path
 
 
 def test_admin_can_use_admin_pages(fake_db):

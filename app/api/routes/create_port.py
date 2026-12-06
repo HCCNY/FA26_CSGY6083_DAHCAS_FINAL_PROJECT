@@ -4,10 +4,11 @@ import logging
 from typing import Optional
 
 import mysql.connector
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.database.mysql import get_connection
+from app.dependencies.auth import require_admin
 
 router = APIRouter(tags=["ports"])
 logger = logging.getLogger("uvicorn.error")
@@ -24,7 +25,7 @@ class PortCreate(BaseModel):
     parking_capacity: Optional[int] = Field(default=None, ge=0, le=999)
 
 
-@router.post("/create_port", status_code=status.HTTP_201_CREATED)
+@router.post("/create_port", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)])
 def create_port(port: PortCreate):
     """Create a port record."""
     logger.info("Creating port port_name=%r", port.port_name)

@@ -3,7 +3,7 @@
 from dataclasses import Field
 from datetime import date
 from typing import Dict, Union
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 
@@ -11,6 +11,7 @@ import mysql.connector
 
 
 from app.database.mysql import get_connection
+from app.dependencies.auth import require_admin
 
 router = APIRouter(tags=["cruise ships"])
 
@@ -18,7 +19,7 @@ class CruiseCreate(BaseModel):
     ship_name: str = Field(description="Name of the cruise ship")
     no_of_floors: int = Field(gt=0, description="Number of floors on the cruise ship")
 
-@router.post("/create_cruise", status_code=status.HTTP_201_CREATED)
+@router.post("/create_cruise", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)])
 def create_cruise(cruise: CruiseCreate):
     """Create a cruise ship record."""
     connection = None
