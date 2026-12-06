@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 
+from app.core.security import validate_customer_profile
 from app.database.session import db_cursor, db_transaction, decode_db_value
 
 PAGE_SIZE = 20
@@ -9,6 +10,14 @@ PAGE_SIZE = 20
 
 class CustomerNotFoundError(Exception):
     """No customer has that id."""
+
+
+class CustomerInvalidError(Exception):
+    """The new details are not valid; .errors lists what to fix."""
+
+    def __init__(self, errors: list[str]):
+        super().__init__(" ".join(errors))
+        self.errors = errors
 
 
 # Values always go in as %s placeholders, never formatted into the SQL.
@@ -24,6 +33,7 @@ _FROM_WHERE = """
 
 _SELECT_PAGE = """
     SELECT c.CUSTOMER_ID, c.F_NAME, c.L_NAME, c.EMAIL, c.PHONE, c.GROUP_ID, u.USERNAME,
+           c.DOB, c.STREET, c.CITY, c.STATE, c.ZIPCODE, c.COUNTRY, c.GENDER, c.NATIONALITY,
            (SELECT COUNT(*) FROM ADH_CUSTOMER m WHERE m.GROUP_ID = c.GROUP_ID),
            (SELECT COUNT(*) FROM ADH_BOOKING b WHERE b.GROUP_ID = c.GROUP_ID),
            (SELECT COALESCE(SUM(x.PAYMENT_AMOUNT), 0)
@@ -86,9 +96,17 @@ def search_customers(name: str = "", page: int = 1) -> dict:
                     "phone": str(decode_db_value(r[4])),
                     "group_id": group_id,
                     "username": None if username is None else str(username),
-                    "group_size": int(r[7]),
-                    "group_bookings": int(r[8]),
-                    "group_paid": str(Decimal(str(r[9])).quantize(Decimal("0.01"))),
+                    "dob": r[7].isoformat(),
+                    "street": str(decode_db_value(r[8])),
+                    "city": str(decode_db_value(r[9])),
+                    "state": str(decode_db_value(r[10]) or ""),
+                    "zipcode": str(decode_db_value(r[11]) or ""),
+                    "country": str(decode_db_value(r[12])),
+                    "gender": str(decode_db_value(r[13]) or ""),
+                    "nationality": str(decode_db_value(r[14])),
+                    "group_size": int(r[15]),
+                    "group_bookings": int(r[16]),
+                    "group_paid": str(Decimal(str(r[17])).quantize(Decimal("0.01"))),
                     "other_travelers": [
                         m["name"] for m in members[group_id] if m["customer_id"] != customer_id
                     ],
@@ -156,3 +174,38 @@ def delete_customer(customer_id: int) -> dict:
         "refund_due": str(refund_due.quantize(Decimal("0.01"))),
         "packages_removed": packages_removed,
     }
+
+
+def update_customer(customer_id: int, fields: dict) -> dict:
+    """Change a customer's details, all or nothing.
+
+    The details are checked with the same rules as registration. A customer who
+    has a login must stay 18 or older. The login name, password and travel group
+    are not touched, and neither are their bookings.
+    """
+    cid = int(customer_id)
+    with db_transaction() as cursor:
+        cursor.execute("SELECT CUSTOMER_ID FROM ADH_CUSTOMER WHERE CUSTOMER_ID = %s FOR UPDATE", (cid,))
+        found = cursor.fetchone()
+        cursor.fetchall()
+        if found is None:
+            raise CustomerNotFoundError(f"No customer with id {customer_id}.")
+
+        cursor.execute("SELECT COUNT(*) FROM ADH_USER_ACCOUNT WHERE CUSTOMER_ID = %s", (cid,))
+        has_login = int(cursor.fetchone()[0]) > 0
+
+        clean, errors = validate_customer_profile(**fields, needs_adult=has_login)
+        if errors or clean is None:
+            raise CustomerInvalidError(errors)
+
+        cursor.execute(
+            "UPDATE ADH_CUSTOMER SET F_NAME = %s, L_NAME = %s, DOB = %s, STREET = %s, CITY = %s, "
+            "STATE = %s, ZIPCODE = %s, COUNTRY = %s, GENDER = %s, NATIONALITY = %s, "
+            "EMAIL = %s, PHONE = %s WHERE CUSTOMER_ID = %s",
+            (
+                clean["first_name"], clean["last_name"], clean["dob"], clean["street"],
+                clean["city"], clean["state"], clean["zipcode"], clean["country"],
+                clean["gender"], clean["nationality"], clean["email"], clean["phone"], cid,
+            ),
+        )
+    return {"customer_id": cid, "first_name": clean["first_name"], "last_name": clean["last_name"]}

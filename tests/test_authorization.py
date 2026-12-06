@@ -57,6 +57,7 @@ def test_anonymous_visitors_are_sent_to_login_or_rejected(fake_db):
     assert client.get("/api/admin/trips").status_code == 401
     assert client.get("/api/admin/customers").status_code == 401
     assert client.delete("/api/admin/customers/1").status_code == 401
+    assert client.put("/api/admin/customers/1", json={}).status_code == 401
     assert client.delete("/api/admin/bookings/1").status_code == 401
 
 
@@ -78,6 +79,7 @@ def test_customer_can_use_customer_pages_but_not_admin_pages(fake_db):
     assert client.get("/api/admin/trips").status_code == 403
     assert client.get("/api/admin/customers").status_code == 403
     assert client.delete("/api/admin/customers/1").status_code == 403
+    assert client.put("/api/admin/customers/1", json={}).status_code == 403
     assert client.delete("/api/admin/bookings/1").status_code == 403
 
 

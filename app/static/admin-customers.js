@@ -52,6 +52,101 @@ function confirmText(c) {
   return lines.join("\n");
 }
 
+const FIELDS = [
+  ["first_name", "First name", "text"],
+  ["last_name", "Last name", "text"],
+  ["dob", "Date of birth", "date"],
+  ["email", "Email", "email"],
+  ["phone", "Phone", "tel"],
+  ["street", "Street address", "text"],
+  ["city", "City", "text"],
+  ["state", "State (2 letters, optional)", "text"],
+  ["zipcode", "Zip code (5 digits, optional)", "text"],
+  ["country", "Country", "text"],
+  ["nationality", "Nationality", "text"],
+  ["gender", "Gender", "select"],
+];
+
+// "Edit" panel inside a customer card. The server checks every value (same rules as
+// registration) and its message is shown here.
+function toggleEditor(c, details, button) {
+  const existing = details.querySelector(".customer-editor");
+  if (existing) {
+    existing.remove();
+    button.setAttribute("aria-expanded", "false");
+    return;
+  }
+  button.setAttribute("aria-expanded", "true");
+
+  const form = document.createElement("form");
+  form.className = "customer-editor";
+  const inputs = {};
+  const grid = document.createElement("div");
+  grid.className = "customer-editor-grid";
+  for (const [key, labelText, type] of FIELDS) {
+    const label = document.createElement("label");
+    label.className = "booking-label";
+    label.textContent = labelText;
+    let input;
+    if (type === "select") {
+      input = document.createElement("select");
+      for (const [value, text] of [["", "Not given"], ["F", "F"], ["M", "M"], ["X", "X"]]) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = text;
+        input.append(option);
+      }
+    } else {
+      input = document.createElement("input");
+      input.type = type;
+    }
+    input.className = "booking-input";
+    input.value = c[key] ?? "";
+    input.required = !["state", "zipcode", "gender"].includes(key);
+    label.append(input);
+    grid.append(label);
+    inputs[key] = input;
+  }
+  const buttons = document.createElement("div");
+  buttons.className = "trip-date-buttons";
+  const save = document.createElement("button");
+  save.className = "button button-primary";
+  save.type = "submit";
+  save.textContent = "Save changes";
+  const cancel = document.createElement("button");
+  cancel.className = "button button-secondary";
+  cancel.type = "button";
+  cancel.textContent = "Cancel";
+  cancel.addEventListener("click", () => toggleEditor(c, details, button));
+  buttons.append(save, cancel);
+  const status = document.createElement("p");
+  status.className = "trip-message";
+  status.setAttribute("role", "status");
+  form.append(grid, buttons, status);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    save.disabled = true;
+    status.textContent = "Saving...";
+    const body = {};
+    for (const [key] of FIELDS) body[key] = inputs[key].value;
+    try {
+      const result = await requestJson(`/api/admin/customers/${c.customer_id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      await search(currentPage);
+      message.textContent = `${result.first_name} ${result.last_name}'s details were updated.`;
+    } catch (error) {
+      status.textContent = error.message;
+      save.disabled = false;
+    }
+  });
+  details.append(form);
+  inputs.first_name.focus();
+}
+
 function render(data, searched) {
   list.replaceChildren();
   count.textContent = `${data.total} ${data.total === 1 ? "customer" : "customers"}`;
@@ -89,6 +184,14 @@ function render(data, searched) {
 
     const actions = document.createElement("div");
     actions.className = "trip-actions";
+    const edit = document.createElement("button");
+    edit.className = "button button-secondary";
+    edit.type = "button";
+    edit.textContent = "Edit customer";
+    edit.setAttribute("aria-label", `Edit customer ${c.first_name} ${c.last_name}`);
+    edit.setAttribute("aria-expanded", "false");
+    edit.addEventListener("click", () => toggleEditor(c, details, edit));
+    actions.append(edit);
     const remove = document.createElement("button");
     remove.className = "button button-danger";
     remove.type = "button";
