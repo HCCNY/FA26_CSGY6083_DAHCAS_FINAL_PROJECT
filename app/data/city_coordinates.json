@@ -1,0 +1,82 @@
+{
+  "Atlanta | GA | USA": {
+    "lat": 33.749,
+    "lon": -84.388,
+    "query": "Atlanta, GA, USA"
+  },
+  "Austin | TX | USA": {
+    "lat": 30.2672,
+    "lon": -97.7431,
+    "query": "Austin, TX, USA"
+  },
+  "Boston | MA | USA": {
+    "lat": 42.3601,
+    "lon": -71.0589,
+    "query": "Boston, MA, USA"
+  },
+  "Burlington | VT | USA": {
+    "lat": 44.4759,
+    "lon": -73.2121,
+    "query": "Burlington, VT, USA"
+  },
+  "Chicago | IL | USA": {
+    "lat": 41.8781,
+    "lon": -87.6298,
+    "query": "Chicago, IL, USA"
+  },
+  "Denver | CO | USA": {
+    "lat": 39.7392,
+    "lon": -104.9903,
+    "query": "Denver, CO, USA"
+  },
+  "Hoboken | NJ | USA": {
+    "lat": 40.744,
+    "lon": -74.0324,
+    "query": "Hoboken, NJ, USA"
+  },
+  "Houston | TX | USA": {
+    "lat": 29.7604,
+    "lon": -95.3698,
+    "query": "Houston, TX, USA"
+  },
+  "Miami Beach | FL | USA": {
+    "lat": 25.7907,
+    "lon": -80.13,
+    "query": "Miami Beach, FL, USA"
+  },
+  "Nashville | TN | USA": {
+    "lat": 36.1627,
+    "lon": -86.7816,
+    "query": "Nashville, TN, USA"
+  },
+  "New York | NY | USA": {
+    "lat": 40.7128,
+    "lon": -74.006,
+    "query": "New York, NY, USA"
+  },
+  "Newport | RI | USA": {
+    "lat": 41.4901,
+    "lon": -71.3128,
+    "query": "Newport, RI, USA"
+  },
+  "Palm Beach | FL | USA": {
+    "lat": 26.7056,
+    "lon": -80.0364,
+    "query": "Palm Beach, FL, USA"
+  },
+  "Portland | ME | USA": {
+    "lat": 43.6591,
+    "lon": -70.2568,
+    "query": "Portland, ME, USA"
+  },
+  "San Francisco | CA | USA": {
+    "lat": 37.7749,
+    "lon": -122.4194,
+    "query": "San Francisco, CA, USA"
+  },
+  "Seattle | WA | USA": {
+    "lat": 47.6062,
+    "lon": -122.3321,
+    "query": "Seattle, WA, USA"
+  }
+}

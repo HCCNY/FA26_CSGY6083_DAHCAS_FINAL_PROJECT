@@ -25,6 +25,9 @@ from pathlib import Path
 from app.database.mysql import get_connection
 
 CACHE_FILE = Path(__file__).resolve().parent.parent / "data" / "port_coordinates.json"
+# Customers' home cities, for "Sailing from near you" on Book a cruise. Only the
+# city, state and country are ever sent, never a street address.
+CITY_CACHE_FILE = CACHE_FILE.with_name("city_coordinates.json")
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "ADH-Cruises/1.0 (CS-GY 6083 class project; local demo)"
 SECONDS_BETWEEN_REQUESTS = 1.1
@@ -60,18 +63,20 @@ def _queries(port: dict) -> list[str]:
     ]
 
 
-def _load_cache() -> dict:
+def _load_cache(path: Path | None = None) -> dict:
+    path = path or CACHE_FILE
     try:
-        return json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
 
 
-def _save_cache(cache: dict) -> None:
-    CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    temp = CACHE_FILE.with_suffix(".tmp")
+def _save_cache(cache: dict, path: Path | None = None) -> None:
+    path = path or CACHE_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(cache, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    temp.replace(CACHE_FILE)
+    temp.replace(path)
 
 
 def _nominatim(query: str) -> tuple[float, float] | None:
@@ -149,6 +154,36 @@ def get_port_locations(port_ids: list[int] | None) -> dict[int, dict | None]:
         if changed:
             _save_cache(cache)
     return locations
+
+
+def locate_city(city: str, state: str | None, country: str) -> dict | None:
+    """{"lat", "lon"} of a city, or None if it can't be placed.
+
+    Works like the ports: saved in app/data/city_coordinates.json after the
+    first lookup. If OpenStreetMap can't be reached, returns None and tries
+    again next time; a city it doesn't know is remembered as not found.
+    """
+    parts = [str(p).strip() for p in (city, state or "", country)]
+    if not parts[0]:
+        return None
+    key = " | ".join(parts)
+    with _lock:
+        cache = _load_cache(CITY_CACHE_FILE)
+        if key not in cache:
+            query = ", ".join(p for p in parts if p)
+            try:
+                found = _nominatim(query)
+            except (OSError, ValueError, KeyError):
+                return None  # offline: try again next time
+            cache[key] = (
+                {"lat": round(found[0], 4), "lon": round(found[1], 4), "query": query}
+                if found else {"lat": None, "lon": None, "query": query, "not_found": True}
+            )
+            _save_cache(cache, CITY_CACHE_FILE)
+        saved = cache[key]
+    if saved.get("lat") is None:
+        return None
+    return {"lat": saved["lat"], "lon": saved["lon"]}
 
 
 if __name__ == "__main__":

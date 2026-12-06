@@ -131,3 +131,50 @@ def test_pages_ask_browsers_to_check_for_a_newer_copy():
     response = client.get("/book-cruise")
     assert response.headers["cache-control"] == "no-cache"
     assert 'book-cruise.js?v=' in response.text
+
+
+# ---------------------------------------------------------------------------
+# /available_trips/near_me: voyages leaving near the customer's home city
+# ---------------------------------------------------------------------------
+
+from app.services.trips_near_home import trips_near  # noqa: E402
+
+BOSTON = {"lat": 42.3601, "lon": -71.0589}
+PORTS = {1: {"lat": 40.665, "lon": -74.0725},   # Bayonne, NJ (~195 mi)
+         2: {"lat": 25.7781, "lon": -80.1794},  # Miami (~1,250 mi)
+         3: {"lat": 42.35, "lon": -71.04},      # Boston harbor
+         4: None}                               # not placed yet
+
+
+def _trip(trip_id, port_id, start, city="X", state="ST"):
+    return {"TRIP_ID": trip_id, "START_DATE": start,
+            "PORT_STOPS": [{"PORT_ID": port_id, "CITY": city, "STATE": state}]}
+
+
+def test_nearby_voyages_come_closest_first_then_soonest():
+    trips = [_trip(1, 2, "2027-01-01", "Miami", "FL"), _trip(2, 1, "2027-03-01", "Bayonne", "NJ"),
+             _trip(3, 3, "2027-05-01", "Boston", "MA"), _trip(4, 1, "2027-02-01", "Bayonne", "NJ"),
+             _trip(5, 4, "2027-01-05"), {"TRIP_ID": 6, "START_DATE": "2027-01-02", "PORT_STOPS": []}]
+
+    found, nearby = trips_near(BOSTON, trips, PORTS)
+
+    assert nearby is True
+    assert [t["TRIP_ID"] for t in found] == [3, 4, 2]   # Miami is too far
+    assert found[0]["HOME_CITY"] is True and found[0]["DEPARTS_FROM"] == "Boston, MA"
+    assert found[1]["HOME_CITY"] is False and 150 < found[1]["MILES"] < 250
+
+
+def test_with_nothing_nearby_the_closest_three_are_offered():
+    trips = [_trip(i, 2, f"2027-0{i}-01") for i in range(1, 6)]
+
+    found, nearby = trips_near(BOSTON, trips, PORTS)
+
+    assert nearby is False
+    assert [t["TRIP_ID"] for t in found] == [1, 2, 3]
+
+
+def test_visitors_get_no_home_row():
+    response = TestClient(app).get("/available_trips/near_me")
+
+    assert response.status_code == 200
+    assert response.json() == {"home": None, "located": False, "nearby": False, "trips": []}

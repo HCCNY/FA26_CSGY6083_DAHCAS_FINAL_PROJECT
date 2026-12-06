@@ -18,11 +18,22 @@
     <div class="alert alert-error" role="alert">{{ error }}</div>
   {% endif %}
 
-  {% if not bookings %}
+  {% if load_error %}
     <section class="booking-card">
-      <h2>No bookings yet</h2>
-      <p>When your group books a cruise, it will appear here with what is left to pay.</p>
-      <p><a class="button button-primary" href="/book-cruise">Book a cruise</a></p>
+      <h2>Your bookings aren't available right now</h2>
+      <p>{{ load_error }}</p>
+    </section>
+  {% elif not bookings %}
+    <section class="booking-card">
+      {% if current_user.is_admin %}
+        <h2>No bookings yet</h2>
+        <p>When a travel group books a cruise, it will appear here.</p>
+      {% else %}
+        <h2>You have no bookings yet</h2>
+        <p>Find a voyage you'd love and book it for your travel group. It will show up
+          here, along with what's left to pay.</p>
+        <p><a class="button button-primary" href="/book-cruise">Book a cruise now</a></p>
+      {% endif %}
     </section>
   {% endif %}
 

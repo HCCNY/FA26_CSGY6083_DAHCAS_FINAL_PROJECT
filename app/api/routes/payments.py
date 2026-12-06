@@ -1,5 +1,6 @@
 """Payment API endpoints: pay toward a booking and see what is left to pay."""
 
+import logging
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote_plus
@@ -25,6 +26,8 @@ from app.repositories.user_repository import AuthenticatedUser
 
 # Errors that mean "MySQL is unavailable or returned something unusable" (used by the edit routes too).
 DB_ERRORS_FOR_EDIT = (mysql.connector.Error, KeyError, ValueError, InvalidOperation)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["payments"])
 
@@ -168,12 +171,18 @@ def my_bookings_page(
     # An admin has no travel group of their own, so they see every booking.
     group_id = None if current_user.is_admin else current_user.group_id
 
-    try:
-        bookings = list_bookings(group_id)
-        load_error = None
-    except (mysql.connector.Error, KeyError, ValueError, InvalidOperation):
-        bookings = []
-        load_error = "Could not load your bookings. Is MySQL running?"
+    bookings = []
+    load_error = None
+    if current_user.is_admin or group_id is not None:
+        try:
+            bookings = list_bookings(group_id)
+        except (mysql.connector.Error, KeyError, ValueError, TypeError, InvalidOperation):
+            # The details go to the server log; customers get a plain message.
+            logger.exception(
+                "Could not load bookings for /my-bookings. If this says 'Unknown column', "
+                "your database is older than the code: run python -m app.database.migrate"
+            )
+            load_error = "We couldn't load your bookings just now. Please refresh the page in a moment."
 
     return templates.TemplateResponse(
         request=request,
@@ -186,7 +195,8 @@ def my_bookings_page(
             "paid": paid,
             "updated": updated,
             "today": date.today(),
-            "error": error or load_error,
+            "error": error,
+            "load_error": load_error,
         },
     )
 

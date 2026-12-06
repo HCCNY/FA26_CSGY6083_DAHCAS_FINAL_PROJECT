@@ -200,6 +200,7 @@ These are for the local demo only. Customers under 18 have no login.
 | `No .env file found`                     | Do step 4.                                                                          |
 | `/health/mysql` says "MySQL database unavailable", or a page says "Couldn't load trips" | The API can't reach MySQL. Stop the server, run `python -m app.database.init_db` to see the exact error and fix it as above, then start the server again (it only reads `.env` when it starts). |
 | `Note: MYSQL_USER is the admin user 'root'` | Expected with the team default. The app can drop and alter tables when it logs in as root. Use a separate `MYSQL_USER` if you want that blocked. |
+| My bookings says "Your bookings aren't available right now" (the server log shows `Unknown column`) | Your database is older than the code you pulled. Run `python -m app.database.migrate` (keeps your data), then refresh. |
 | `sql/seed.sql, statement N failed: ...`  | Fix that statement (the error shows it), then run with `--reset`. A failed seed is rolled back, so no partial data is left. |
 
 ## API Endpoints
@@ -351,6 +352,7 @@ afterwards to put the dummy data back.
 | `GET` | `/current_trips` | Returns all trips with `TRIP_ID`, `START_DATE`, `END_DATE`, and `SHIP_ID`. |
 | `GET` | `/ship_room_types/{ship_id}` | The stateroom types on a ship (`SR_TYPE_ID`, `SR_TYPE_NAME`, `NO_BEDS`, `SIZE`, `BALCONY`, `ROOMS`): what a new trip needs a price for. |
 | `GET` | `/available_trips` | Returns trips starting today or later, soonest first, each with `TRIP_ID`, `START_DATE`, `END_DATE`, `NIGHTS`, `SHIP_ID`, `SHIP_NAME`, `FROM_PRICE` (cheapest room per night, or null if unpriced) and `PORT_STOPS` (in order, with port name, city, country, arrival and departure). Returns an empty list when nothing is scheduled. Used by the Book a cruise page. |
+| `GET` | `/available_trips/near_me` | Signed-in customers: upcoming voyages whose first port is within 500 miles of their home city (`ADH_CUSTOMER` city, state, country), closest first, each with `TRIP_ID`, `MILES`, `HOME_CITY` and `DEPARTS_FROM`. If none are that close, the 3 closest, with `nearby: false`. Home cities are placed on the map like the ports and saved in `app/data/city_coordinates.json`. Visitors and admins get `home: null`. Used for "Sailing from near you". |
 | `DELETE` | `/delete_trip/{trip_id}` | Deletes a trip by ID, along with its port stops and room prices. |
 
 
@@ -381,6 +383,26 @@ in SQL. Edits that can change money run in one transaction.
 
 The create and delete routes for ships, ports, port stops and trips (below) are
 admin-only too.
+
+### Record locking
+
+Edits of existing records lock rows inside their MySQL transaction; new records
+aren't locked. The locks are released when the save commits (or rolls back).
+
+- **The row being changed: `SELECT ... FOR UPDATE`** (exclusive). A second save
+  of the same booking, trip or customer waits until the first has committed, so
+  two saves never overlap or half-apply.
+- **Rows a save only checks: `LOCK IN SHARE MODE`** (shared). Other transactions
+  can still read and share-lock them, but nobody can change them until the save
+  commits. For example, a booking edit share-locks the new stateroom and its price,
+  the group's members and the packages; a trip date change share-locks the trip's
+  bookings (so none is added meanwhile); a customer edit share-locks their login.
+- **Ordinary reads never wait** for either kind of lock (InnoDB reads a consistent
+  snapshot), so pages keep showing the record while it's being saved.
+
+If two saves ever lock each other out (a deadlock), MySQL cancels one; a booking
+edit then says someone else was changing it at the same moment, to try again.
+`tests/test_row_locks.py` shows on the real database what each lock blocks.
 
 ### My account
 

@@ -40,11 +40,20 @@ PORT_STOPS_SQL = """
         p.PORT_ID,
         p.PORT_NAME,
         p.CITY,
+        p.STATE,
         p.COUNTRY
     FROM ADH_PORT_STOP ps
     JOIN ADH_PORT p ON p.PORT_ID = ps.PORT_ID
     WHERE ps.TRIP_ID IN ({placeholders})
     ORDER BY ps.TRIP_ID, ps.STOP_NO
+"""
+
+# Where a customer lives: their home city, used to suggest voyages that depart
+# near home. Only the city, state and country are read, never the street.
+HOME_CITY_SQL = """
+    SELECT CITY, STATE, COUNTRY
+    FROM ADH_CUSTOMER
+    WHERE CUSTOMER_ID = %s
 """
 
 
@@ -58,7 +67,7 @@ def get_available_trips() -> list[dict]:
     Each trip is a dict with TRIP_ID, START_DATE, END_DATE, NIGHTS, SHIP_ID,
     SHIP_NAME, FROM_PRICE (its cheapest room per night, or None if the trip has
     no room prices yet) and PORT_STOPS (its stops in order, each with STOP_NO,
-    PSTART_DATE, PEND_DATE, PORT_ID, PORT_NAME, CITY and COUNTRY). Returns an
+    PSTART_DATE, PEND_DATE, PORT_ID, PORT_NAME, CITY, STATE and COUNTRY). Returns an
     empty list when there are no upcoming trips. MySQL errors are raised to the
     caller.
     """
@@ -82,3 +91,11 @@ def get_available_trips() -> list[dict]:
     for trip in trips:
         trip["PORT_STOPS"] = stops_by_trip[trip["TRIP_ID"]]
     return trips
+
+
+def get_customer_home(customer_id: int) -> dict | None:
+    """The customer's home city as {"CITY", "STATE", "COUNTRY"}, or None if
+    there is no such customer. MySQL errors are raised to the caller."""
+    with get_connection() as connection, connection.cursor(dictionary=True) as cursor:
+        cursor.execute(HOME_CITY_SQL, (int(customer_id),))
+        return cursor.fetchone()
