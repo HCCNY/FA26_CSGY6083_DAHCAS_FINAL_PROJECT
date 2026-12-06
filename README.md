@@ -370,6 +370,7 @@ in SQL. Edits that can change money run in one transaction.
 | `GET` | `/api/admin/customers` | Customers, paged, with `name` search (name, email or username). |
 | `PUT` | `/api/admin/customers/{customer_id}` | Edit a customer's details. Customers with a login must be 18 or older. |
 | `DELETE` | `/api/admin/customers/{customer_id}` | Delete a customer and their login. If they are the only person in their travel group, the group's bookings are removed too. |
+| `GET` | `/api/admin/ports` | One page (20) of ports, each with how many trip stops use it. `sort`: `name_asc` (default), `name_desc`, `stops_*`, `parking_*`; `page`. The Manage ports page adds and deletes ports with `POST /create_port` and `DELETE /delete_port/{id}` (below). |
 | `GET` | `/api/admin/ships` | One page (20) of ships with floors, rooms by type and trip count, plus the room types a new ship can use. `sort`: `name_asc` (default), `name_desc`, `floors_*`, `rooms_*`, `trips_*`; `page`. |
 | `POST` | `/api/admin/ships` | Add a ship and its staterooms in one transaction. JSON body: `ship_name`, `no_of_floors` (1 to 99), `rooms` as a list of `{sr_type_id, count}`. Needs at least one room; names must be unique. Rooms are spread over the ship's four parts. |
 | `DELETE` | `/api/admin/ships/{ship_id}` | Remove a ship and its rooms. Refused (409) while the ship has trips. |
@@ -401,6 +402,7 @@ These three are form routes, so they are hidden from Swagger like `/login`.
 | `/my-bookings` | A customer's bookings: pay, change a trip, see payments and refunds |
 | `/account` | My account: edit details and change password |
 | `/admin/dashboard` | Admin dashboard |
+| `/admin/ports` | List, sort, add and delete ports (20 per page) |
 | `/admin/ships` | Add a cruise ship with its rooms, and remove ships that have no trips |
 | `/admin/bookings` | Search, filter, sort, edit and cancel bookings (20 per page) |
 | `/admin/customers` | Search, edit and delete customers (20 per page) |

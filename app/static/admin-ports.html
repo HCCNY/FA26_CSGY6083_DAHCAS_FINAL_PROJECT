@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#155eef" />
+    <title>Manage Ports | ADH Cruises</title>
+    <link rel="stylesheet" href="../static/styles.css?v=20" />
+    <script src="../static/admin-ports.js?v=2" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="ADH Cruises home">ADH Cruises</a>
+      <nav class="navigation" aria-label="Main navigation">
+        <a class="nav-link" href="/admin/dashboard">Admin dashboard</a>
+        <a class="button button-light" href="/logout">Sign Out</a>
+      </nav>
+    </header>
+
+    <main class="dashboard">
+      <a class="back-link" href="/admin/dashboard">&larr; Back to admin dashboard</a>
+      <section class="dashboard-heading">
+        <p class="section-label">ADMINISTRATION</p>
+        <h1>Manage ports</h1>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="add-port-heading">
+        <h2 id="add-port-heading">Add a port</h2>
+        <form id="port-form" class="customer-editor">
+          <div class="customer-editor-grid">
+            <label class="booking-label">Port name
+              <input id="port-name" class="booking-input" type="text" maxlength="100" required />
+            </label>
+            <label class="booking-label">Street address
+              <input id="port-street" class="booking-input" type="text" maxlength="150" required />
+            </label>
+            <label class="booking-label">City
+              <input id="port-city" class="booking-input" type="text" maxlength="100" required />
+            </label>
+            <label class="booking-label">State (2 capital letters, optional)
+              <input id="port-state" class="booking-input" type="text" maxlength="2" pattern="[A-Z]{2}" />
+            </label>
+            <label class="booking-label">Zip code (5 digits, optional)
+              <input id="port-zip" class="booking-input" type="text" maxlength="5" pattern="[0-9]{5}" />
+            </label>
+            <label class="booking-label">Country
+              <input id="port-country" class="booking-input" type="text" maxlength="30" required />
+            </label>
+            <label class="booking-label">Nearest airport
+              <input id="port-airport" class="booking-input" type="text" maxlength="50" required />
+            </label>
+            <label class="booking-label">Parking spaces (0 to 999, optional)
+              <input id="port-parking" class="booking-input" type="number" min="0" max="999" />
+            </label>
+          </div>
+          <div class="trip-date-buttons">
+            <button class="button button-primary" type="submit">Add port</button>
+          </div>
+          <p id="form-message" class="trip-message" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="port-list-heading">
+        <div class="section-heading">
+          <h2 id="port-list-heading">Ports</h2>
+          <div class="booking-heading-tools">
+            <span id="port-count" class="trip-count"></span>
+            <label for="port-sort" class="booking-sort-label">Sort by</label>
+            <select id="port-sort" class="booking-input booking-sort">
+              <option value="name_asc">Name: A to Z</option>
+              <option value="name_desc">Name: Z to A</option>
+              <option value="stops_desc">Trip stops: most first</option>
+              <option value="stops_asc">Trip stops: fewest first</option>
+              <option value="parking_desc">Parking: most first</option>
+              <option value="parking_asc">Parking: fewest first</option>
+            </select>
+          </div>
+        </div>
+        <div class="trip-list" id="port-list"></div>
+        <p id="port-message" class="trip-message" role="status" aria-live="polite"></p>
+        <nav id="pager" class="booking-pager" aria-label="Port pages" hidden>
+          <button id="prev-page" class="button button-secondary" type="button">&larr; Previous</button>
+          <span id="page-label"></span>
+          <button id="next-page" class="button button-secondary" type="button">Next &rarr;</button>
+        </nav>
+      </section>
+    </main>
+  </body>
+</html>
