@@ -14,7 +14,7 @@ from app.api.routes.payments import router as payments_router
 from app.api.routes.my_booking_edit import router as my_booking_edit_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.account import router as account_router
-from app.api.current_port_stops import router as current_port_stops_router
+from app.api.routes.current_port_stops import router as current_port_stops_router
 from app.api.routes.health import router as health_router
 from app.api.routes.home import router as home_router
 from app.api.routes.create_trip import router as trips_router

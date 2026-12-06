@@ -1,11 +1,7 @@
 """Delete trip API endpoint."""
 
 import logging
-from dataclasses import Field
-from datetime import date
-from typing import Dict, Union
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
 
 import mysql.connector
 

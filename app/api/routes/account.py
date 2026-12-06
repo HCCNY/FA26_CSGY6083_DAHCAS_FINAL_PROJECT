@@ -21,7 +21,6 @@ from app.repositories.admin_customer_repository import (
     update_customer,
 )
 from app.repositories.user_repository import (
-    PROFILE_FIELDS,
     AuthenticatedUser,
     get_customer_profile,
     get_password_hash,

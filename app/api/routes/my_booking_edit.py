@@ -1,6 +1,5 @@
 """Let a customer change their own group's booking: another room, or different packages."""
 
-import mysql.connector
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
 from app.api.routes.admin_bookings import BookingUpdate

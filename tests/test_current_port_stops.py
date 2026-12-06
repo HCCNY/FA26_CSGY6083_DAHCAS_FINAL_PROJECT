@@ -9,7 +9,7 @@ from main import app
 client = TestClient(app)
 
 
-@patch("app.api.current_port_stops.get_connection")
+@patch("app.api.routes.current_port_stops.get_connection")
 def test_current_port_stops_returns_requested_columns(mock_get_connection):
     connection = Mock()
     cursor = connection.cursor.return_value
@@ -61,7 +61,7 @@ def test_current_port_stops_returns_requested_columns(mock_get_connection):
     connection.close.assert_called_once()
 
 
-@patch("app.api.current_port_stops.get_connection")
+@patch("app.api.routes.current_port_stops.get_connection")
 def test_current_port_stops_returns_empty_list(mock_get_connection):
     connection = Mock()
     cursor = connection.cursor.return_value
@@ -76,7 +76,7 @@ def test_current_port_stops_returns_empty_list(mock_get_connection):
     connection.close.assert_called_once()
 
 
-@patch("app.api.current_port_stops.get_connection")
+@patch("app.api.routes.current_port_stops.get_connection")
 def test_current_port_stops_returns_503_on_query_error(mock_get_connection):
     connection = Mock()
     cursor = connection.cursor.return_value
@@ -91,7 +91,7 @@ def test_current_port_stops_returns_503_on_query_error(mock_get_connection):
     connection.close.assert_called_once()
 
 
-@patch("app.api.current_port_stops.get_connection")
+@patch("app.api.routes.current_port_stops.get_connection")
 def test_current_port_stops_returns_503_on_connection_error(mock_get_connection):
     mock_get_connection.side_effect = mysql.connector.Error("connection failed")
 
