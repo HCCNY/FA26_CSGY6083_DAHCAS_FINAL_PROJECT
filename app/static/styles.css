@@ -1825,3 +1825,35 @@ select option {
   max-width: 340px;
   margin: 6px 0 10px;
 }
+
+.booking-editor {
+  display: grid;
+  gap: 14px;
+  max-width: 460px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.booking-editor-traveler {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+}
+
+.booking-editor-traveler legend {
+  padding: 0 6px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.booking-editor-package {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}

@@ -40,6 +40,135 @@ const formatDate = (date) =>
 const dollars = (amount) =>
   Number(amount).toLocaleString(undefined, { style: "currency", currency: "USD" });
 
+const todayIso = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+
+// "Edit booking" panel: pick another room and tick packages per traveler. The server
+// checks everything (free room, same ship, travelers in the group) and explains refusals.
+async function toggleEditor(b, details, button) {
+  const existing = details.querySelector(".booking-editor");
+  if (existing) {
+    existing.remove();
+    button.setAttribute("aria-expanded", "false");
+    return;
+  }
+  button.setAttribute("aria-expanded", "true");
+  const editor = document.createElement("form");
+  editor.className = "booking-editor";
+  const status = document.createElement("p");
+  status.className = "trip-message";
+  status.setAttribute("role", "status");
+  status.textContent = "Loading options...";
+  editor.append(status);
+  details.append(editor);
+
+  let options;
+  try {
+    options = await requestJson(`/api/admin/bookings/${b.booking_id}/edit-options`);
+  } catch (error) {
+    status.textContent = `Couldn't load options: ${error.message}`;
+    return;
+  }
+  editor.replaceChildren();
+
+  const roomLabel = document.createElement("label");
+  roomLabel.className = "booking-label";
+  roomLabel.textContent = "Stateroom";
+  const roomSelect = document.createElement("select");
+  roomSelect.className = "booking-input";
+  for (const room of options.rooms) {
+    const option = document.createElement("option");
+    option.value = room.stateroom_id;
+    option.textContent =
+      `${room.type_name} · ${room.ship_part} · ${dollars(room.price_per_night)}/night` +
+      (room.is_current ? " (current room)" : "");
+    roomSelect.append(option);
+  }
+  roomLabel.append(roomSelect);
+  const roomNote = document.createElement("p");
+  roomNote.className = "trip-date-hint";
+  roomNote.textContent =
+    "Another room of the same kind keeps the price the booking was made at. A different " +
+    "kind uses this trip's current price for it.";
+  editor.append(roomLabel, roomNote);
+
+  const chosen = new Set(options.selected.map((x) => `${x.customer_id}:${x.package_id}`));
+  const boxes = [];
+  const packagesHeading = document.createElement("p");
+  packagesHeading.className = "booking-label";
+  packagesHeading.textContent = "Packages for each traveler";
+  editor.append(packagesHeading);
+  for (const traveler of options.travelers) {
+    const group = document.createElement("fieldset");
+    group.className = "booking-editor-traveler";
+    const legend = document.createElement("legend");
+    legend.textContent = `${traveler.first_name} ${traveler.last_name}`;
+    group.append(legend);
+    for (const pkg of options.packages) {
+      const row = document.createElement("label");
+      row.className = "booking-editor-package";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = chosen.has(`${traveler.customer_id}:${pkg.package_id}`);
+      const text = document.createElement("span");
+      text.textContent =
+        `${pkg.name} · ${dollars(pkg.rate)} ${pkg.rate_type === "N" ? "per night" : "per trip"}`;
+      row.append(box, text);
+      group.append(row);
+      boxes.push({ box, customer_id: traveler.customer_id, package_id: pkg.package_id });
+    }
+    editor.append(group);
+  }
+
+  const buttons = document.createElement("div");
+  buttons.className = "trip-date-buttons";
+  const save = document.createElement("button");
+  save.className = "button button-primary";
+  save.type = "submit";
+  save.textContent = "Save changes";
+  const cancel = document.createElement("button");
+  cancel.className = "button button-secondary";
+  cancel.type = "button";
+  cancel.textContent = "Cancel";
+  cancel.addEventListener("click", () => toggleEditor(b, details, button));
+  buttons.append(save, cancel);
+  editor.append(buttons, status);
+  status.textContent = "";
+
+  editor.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    save.disabled = true;
+    status.textContent = "Saving...";
+    try {
+      const result = await requestJson(`/api/admin/bookings/${b.booking_id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          stateroom_id: Number(roomSelect.value),
+          packages: boxes
+            .filter((x) => x.box.checked)
+            .map((x) => ({ customer_id: x.customer_id, package_id: x.package_id })),
+        }),
+      });
+      await search(currentPage);
+      const owes = Number(result.balance);
+      const standing = Number(result.overpaid) > 0
+        ? `Overpaid by ${dollars(result.overpaid)}: a refund is due to the customer.`
+        : owes > 0
+          ? `The customer still owes ${dollars(owes)}.`
+          : "Paid in full: nothing more is owed.";
+      message.textContent =
+        `Booking ${b.booking_id} updated. New total: ${dollars(result.total_due)}. ` +
+        `Already paid by the customer: ${dollars(result.total_paid)}. ${standing}`;
+    } catch (error) {
+      status.textContent = error.message;
+      save.disabled = false;
+    }
+  });
+}
+
 function render(data, searched) {
   const bookings = data.bookings;
   list.replaceChildren();
@@ -79,6 +208,16 @@ function render(data, searched) {
 
     const actions = document.createElement("div");
     actions.className = "trip-actions";
+    if (b.start_date >= todayIso()) {
+      const edit = document.createElement("button");
+      edit.className = "button button-secondary";
+      edit.type = "button";
+      edit.textContent = "Edit booking";
+      edit.setAttribute("aria-label", `Edit booking ${b.booking_id}`);
+      edit.setAttribute("aria-expanded", "false");
+      edit.addEventListener("click", () => toggleEditor(b, details, edit));
+      actions.append(edit);
+    }
     const cancel = document.createElement("button");
     cancel.className = "button button-danger";
     cancel.type = "button";

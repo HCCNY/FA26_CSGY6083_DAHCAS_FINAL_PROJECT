@@ -1,9 +1,17 @@
 """Admin booking management: find a customer's bookings and cancel one."""
 
 from datetime import date
+from datetime import date
 from decimal import Decimal
 
+import mysql.connector
+
 from app.database.session import db_cursor, db_transaction, decode_db_value
+from app.repositories.booking_repository import (
+    MYSQL_DUPLICATE_ENTRY_ERRNO,
+    BookingRejectedError,
+    get_booking_options,
+)
 from app.repositories.payment_repository import BookingNotFoundError, get_booking_payments
 
 PAGE_SIZE = 20
@@ -207,3 +215,152 @@ def cancel_booking(booking_id: int) -> dict:
         "refund_due": str(paid.quantize(Decimal("0.01"))),
         "payments_removed": payments_removed,
     }
+
+
+# --- editing a booking ---------------------------------------------------------
+
+_SELECT_BOOKING_FOR_EDIT = """
+    SELECT b.TRIP_ID, b.GROUP_ID, b.STATEROOM_ID, b.STATEROOM_PRICE_PER_NIGHT,
+           sr.SR_TYPE_ID, st.SR_TYPE_NAME, cp.CS_PART_NAME
+    FROM ADH_BOOKING b
+    JOIN ADH_STATEROOM sr ON sr.STATEROOM_ID = b.STATEROOM_ID
+    JOIN ADH_STATEROOM_TYPE st ON st.SR_TYPE_ID = sr.SR_TYPE_ID
+    JOIN ADH_CRUISE_SHIP_PART cp ON cp.CS_PART_ID = sr.CS_PART_ID
+    WHERE b.BOOKING_ID = %s
+"""
+
+_SELECT_SELECTED_PACKAGES = """
+    SELECT CUSTOMER_ID, PACKAGE_ID FROM ADH_PACKAGE_BOOKED
+    WHERE BOOKING_ID = %s ORDER BY CUSTOMER_ID, PACKAGE_ID
+"""
+
+
+def get_booking_edit_options(booking_id: int) -> dict:
+    """What an admin can change on a booking: free rooms (plus its own), packages, travelers,
+    and what is selected now. Only for trips that haven't sailed."""
+    with db_cursor() as cursor:
+        cursor.execute(_SELECT_BOOKING_FOR_EDIT, (int(booking_id),))
+        row = cursor.fetchone()
+        cursor.fetchall()
+        if row is None:
+            raise BookingNotFoundError(f"No booking with id {booking_id}.")
+        trip_id, group_id = int(row[0]), int(row[1])
+        current = {
+            "stateroom_id": int(row[2]),
+            "price_per_night": str(Decimal(str(row[3])).quantize(Decimal("0.01"))),
+            "type_name": str(decode_db_value(row[5])),
+            "ship_part": str(decode_db_value(row[6])),
+            "is_current": True,
+        }
+        cursor.execute(_SELECT_SELECTED_PACKAGES, (int(booking_id),))
+        selected = [
+            {"customer_id": int(r[0]), "package_id": int(r[1])} for r in cursor.fetchall()
+        ]
+
+    # Same lists the customer's booking panel uses (raises BookingRejectedError if sailed).
+    options = get_booking_options(trip_id, group_id).as_dict()
+    rooms = [current] + [
+        {k: r[k] for k in ("stateroom_id", "type_name", "ship_part", "price_per_night")}
+        for r in options["rooms"]
+    ]
+    return {
+        "booking_id": int(booking_id),
+        "trip_id": trip_id,
+        "group_id": group_id,
+        "ship_name": options["ship_name"],
+        "start_date": options["start_date"],
+        "end_date": options["end_date"],
+        "nights": options["nights"],
+        "rooms": rooms,
+        "packages": options["packages"],
+        "travelers": options["travelers"],
+        "selected": selected,
+    }
+
+
+def update_booking(booking_id: int, stateroom_id: int, packages: list[tuple[int, int]]) -> dict:
+    """Change a booking's stateroom and/or its packages, all or nothing.
+
+    - Only for trips that haven't sailed.
+    - A different room must be on the trip's ship, free, and priced on this trip.
+      Moving to another room of the same kind keeps the nightly price the booking
+      was made at; a different kind takes the trip's current price for that kind.
+    - The package list replaces the old one. Packages are per traveler, so each
+      customer must be in the booking's group.
+    The invoice date and any payments stay as they are, so the balance can change.
+    """
+    bid = int(booking_id)
+    choices = sorted({(int(c), int(p)) for c, p in packages})
+    try:
+        with db_transaction() as cursor:
+            cursor.execute(_SELECT_BOOKING_FOR_EDIT + " FOR UPDATE", (bid,))
+            row = cursor.fetchone()
+            cursor.fetchall()
+            if row is None:
+                raise BookingNotFoundError(f"No booking with id {booking_id}.")
+            trip_id, group_id = int(row[0]), int(row[1])
+            old_room, old_price, old_type = int(row[2]), Decimal(str(row[3])), int(row[4])
+
+            cursor.execute("SELECT START_DATE, SHIP_ID FROM ADH_TRIP WHERE TRIP_ID = %s", (trip_id,))
+            trip = cursor.fetchone()
+            cursor.fetchall()
+            start = trip[0].date() if hasattr(trip[0], "date") else trip[0]
+            if start < date.today():
+                raise BookingRejectedError("This trip has already sailed, so its bookings can't be edited.")
+
+            if int(stateroom_id) != old_room:
+                cursor.execute(
+                    "SELECT r.SHIP_ID, r.SR_TYPE_ID, price.PRICE_PER_NIGHT FROM ADH_STATEROOM r "
+                    "LEFT JOIN ADH_TRIP_ROOM_PRICE price "
+                    "ON price.TRIP_ID = %s AND price.SR_TYPE_ID = r.SR_TYPE_ID "
+                    "WHERE r.STATEROOM_ID = %s",
+                    (trip_id, int(stateroom_id)),
+                )
+                room = cursor.fetchone()
+                cursor.fetchall()
+                if room is None:
+                    raise BookingRejectedError(f"No stateroom with id {stateroom_id}.")
+                if int(room[0]) != int(trip[1]):
+                    raise BookingRejectedError("That stateroom is not on this trip's ship.")
+                if room[2] is None:
+                    raise BookingRejectedError("This kind of room has no price on this trip yet.")
+                cursor.execute(
+                    "SELECT BOOKING_ID FROM ADH_BOOKING WHERE TRIP_ID = %s AND STATEROOM_ID = %s",
+                    (trip_id, int(stateroom_id)),
+                )
+                taken = cursor.fetchone()
+                cursor.fetchall()
+                if taken is not None:
+                    raise BookingRejectedError("That stateroom is already booked for this trip.")
+                new_price = old_price if int(room[1]) == old_type else Decimal(str(room[2]))
+                cursor.execute(
+                    "UPDATE ADH_BOOKING SET STATEROOM_ID = %s, STATEROOM_PRICE_PER_NIGHT = %s "
+                    "WHERE BOOKING_ID = %s",
+                    (int(stateroom_id), str(new_price), bid),
+                )
+
+            if choices:
+                cursor.execute("SELECT CUSTOMER_ID FROM ADH_CUSTOMER WHERE GROUP_ID = %s", (group_id,))
+                members = {int(r[0]) for r in cursor.fetchall()}
+                cursor.execute("SELECT PACKAGE_ID FROM ADH_PACKAGE", ())
+                package_ids = {int(r[0]) for r in cursor.fetchall()}
+                for customer_id, package_id in choices:
+                    if customer_id not in members:
+                        raise BookingRejectedError("Packages can only be added for travelers in this booking's group.")
+                    if package_id not in package_ids:
+                        raise BookingRejectedError(f"No package with id {package_id}.")
+            cursor.execute("DELETE FROM ADH_PACKAGE_BOOKED WHERE BOOKING_ID = %s", (bid,))
+            for customer_id, package_id in choices:
+                cursor.execute(
+                    "INSERT INTO ADH_PACKAGE_BOOKED (BOOKING_ID, CUSTOMER_ID, PACKAGE_ID) "
+                    "VALUES (%s, %s, %s)",
+                    (bid, customer_id, package_id),
+                )
+    except mysql.connector.IntegrityError as exc:
+        if getattr(exc, "errno", None) == MYSQL_DUPLICATE_ENTRY_ERRNO:
+            raise BookingRejectedError("That stateroom was just booked by someone else.") from exc
+        raise
+
+    summary = get_booking_payments(bid)
+    overpaid = max(Decimal("0.00"), summary.total_paid - summary.total_due)
+    return {**summary.as_dict(), "overpaid": str(overpaid.quantize(Decimal("0.01")))}
