@@ -94,6 +94,8 @@ Then open `.env` and check it:
 | `MYSQL_PASSWORD`      | Blank when `MYSQL_USER` is `root`, unless your root has a password: then put it here too. Otherwise any password for your user. |
 | `MYSQL_DATABASE`      | Keep `da2410hc4288as23663`.                                                 |
 | `SESSION_SECRET_KEY`  | A long random value. It signs the login session cookie.                     |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Only for "Forgot password?" emails. Create a free [Mailtrap](https://mailtrap.io) account, open **Email Testing > Inboxes > SMTP Settings** and copy the host, port, username and password. Leave `SMTP_HOST` blank to turn reset emails off. |
+| `MAIL_FROM`, `APP_BASE_URL` | Keep the defaults. `APP_BASE_URL` is where the emailed reset link points (`http://127.0.0.1:8000`). |
 
 `.env` is ignored by git, so your settings stay on your machine. If you change
 `.env` while the API is running, stop it and start it again (step 6): it only
@@ -172,8 +174,8 @@ pytest -v
   That wipes the database. To add a new column or rule to a database you
   already have **without** losing its data, put the `ALTER` in a numbered file
   in `sql/migrations/` and run `python -m app.database.migrate` (safe to run
-  twice). A database built before `ADH_TRANSACTION.TRANSACTION_TYPE` existed
-  needs this once.
+  twice). A database built before `ADH_TRANSACTION.TRANSACTION_TYPE` or
+  `ADH_PASSWORD_RESET` existed needs this once.
 - To check row counts (e.g. for screenshots), run `sql/counts.sql` in MySQL
   Workbench.
 
@@ -404,6 +406,51 @@ If two saves ever lock each other out (a deadlock), MySQL cancels one; a booking
 edit then says someone else was changing it at the same moment, to try again.
 `tests/test_row_locks.py` shows on the real database what each lock blocks.
 
+### Forgot password
+
+Signed-out customers recover an account by email. Admin logins can't use it
+(they have no customer email), and the page always gives the same answer, so
+it can't be used to find out who has an account.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `GET` | `/forgot-password` | The request page, linked from **Sign in**: username and the email on the account. |
+| `POST` | `/forgot-password` | Always answers "If those details match an account, we've sent a link". If they match, a link is emailed. CSRF-protected; at most 5 requests per client per 15 minutes and one link per account per minute. |
+| `GET` | `/reset-password?token=...` | The page the emailed link opens. A used, expired or unknown token shows "this link isn't valid". |
+| `POST` | `/reset-password` | Saves the new password (same length rules as registration) and sends the user to **Sign in**. |
+
+The link is made of a random 256-bit token that works **once** and expires after
+15 minutes. Only its SHA-256 hash is stored (`ADH_PASSWORD_RESET`), and using it
+runs in one transaction that locks the token row, so two people using the same
+link can't both succeed. The link exists only in the email: it is never shown on
+screen or logged. The emails go through the SMTP settings in `.env` (use a
+Mailtrap sandbox inbox for the demo); with `SMTP_HOST` blank, no email is sent.
+These are form routes, so they are hidden from Swagger.
+
+**Limits on requests.** A reset email is sent every time the details match an
+account, so the form could otherwise be used to flood someone's inbox or to try
+many username and email pairs. Two limits stop that, and a request over either
+limit gets the same "if those details match..." answer as any other:
+
+- **Per client:** `app/core/throttle.py` allows 5 requests per client (by IP
+  address) in 15 minutes. The counts are kept in the server's memory, so they
+  reset when the server restarts.
+- **Per account:** one new link per login per minute, and a new link replaces the
+  old one. This is checked in the database (`ADH_PASSWORD_RESET`), so it holds
+  even after a restart.
+
+**Where do the emails go?** With the Mailtrap *sandbox* settings, every email is
+caught in your Mailtrap inbox (**Email Testing > Inboxes**) and none is delivered
+to the real address, so a reset email "arrives" there. Open it in Mailtrap and
+click the link. Sending to real inboxes would need a real sending provider.
+
+**Nothing in the Mailtrap inbox?** The page answers the same way whether or not an email
+was sent, so the reason is only in the terminal running Uvicorn. Each request logs
+one line: `no customer login matches` (wrong username or email),
+`already made in the last 60 seconds`, `email sent to m***@example.com`, or
+`email ... was NOT sent: <SMTP error>` (for example a wrong Mailtrap login). The
+log never contains the link or token.
+
 ### My account
 
 | Method | Route | Description |
@@ -423,6 +470,7 @@ These three are form routes, so they are hidden from Swagger like `/login`.
 | `/dashboard` | Regular-user dashboard |
 | `/my-bookings` | A customer's bookings: pay, change a trip, see payments and refunds |
 | `/account` | My account: edit details and change password |
+| `/forgot-password`, `/reset-password` | Reset a forgotten password with an emailed link |
 | `/admin/dashboard` | Admin dashboard |
 | `/admin/ports` | List, sort, add and delete ports (20 per page) |
 | `/admin/ships` | Add a cruise ship with its rooms, and remove ships that have no trips |
@@ -453,5 +501,9 @@ before trying again to avoid creating a duplicate trip.
   one able to manage the group's bookings.
 - **Editing the end date of a trip that has already sailed** changes the number
   of nights, and so the total of its bookings.
+- **Request limits are kept in memory.** The password reset limit per client
+  (5 requests in 15 minutes) resets when the server restarts and is not shared
+  between several servers. The one-link-per-minute limit per account is stored in
+  the database, so it is not affected. The login form has no request limit.
 - **Ships and ports cannot be edited** after they are created, only added and
   deleted (and only while no trip uses them).

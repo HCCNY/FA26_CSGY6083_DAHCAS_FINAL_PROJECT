@@ -199,6 +199,7 @@ def login_page(
     request: Request,
     registered: int | None = None,
     logged_out: int | None = None,
+    reset: int | None = None,
     current_user: AuthenticatedUser | None = Depends(get_current_user),
 ):
     if current_user is not None:
@@ -209,6 +210,8 @@ def login_page(
         notice = "Account created successfully. Please log in."
     elif logged_out == 1:
         notice = "You have been logged out."
+    elif reset == 1:
+        notice = "Your password was changed. Please sign in with it."
 
     return templates.TemplateResponse(
         request=request,
