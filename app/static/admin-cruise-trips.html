@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#155eef" />
     <title>Manage Cruise Trips | ADH Cruises</title>
-    <link rel="stylesheet" href="../static/styles.css?v=11" />
+    <link rel="stylesheet" href="../static/styles.css?v=18" />
     <script src="../static/trip-booking.js?v=3" defer></script>
-    <script src="../static/cruise-trips.js?v=11" defer></script>
+    <script src="../static/cruise-trips.js?v=16" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -79,10 +79,46 @@
       <section class="dashboard-section" aria-labelledby="trip-list-heading">
         <div class="section-heading">
           <h2 id="trip-list-heading">Scheduled trips</h2>
-          <span id="trip-count" class="trip-count"></span>
+          <div class="booking-heading-tools">
+            <span id="trip-count" class="trip-count"></span>
+            <label for="trip-sort" class="booking-sort-label">Sort by</label>
+            <select id="trip-sort" class="booking-input booking-sort">
+              <option value="default">Default</option>
+              <option value="start_asc">Start date: soonest first</option>
+              <option value="start_desc">Start date: latest first</option>
+              <option value="nights_asc">Nights: fewest first</option>
+              <option value="nights_desc">Nights: most first</option>
+              <option value="ship_asc">Ship name: A to Z</option>
+              <option value="ship_desc">Ship name: Z to A</option>
+            </select>
+          </div>
+        </div>
+        <div class="booking-filters trip-filters">
+          <div>
+            <label for="filter-ship" class="booking-label">Cruise ship</label>
+            <select id="filter-ship" class="booking-input">
+              <option value="">All ships</option>
+            </select>
+          </div>
+          <div>
+            <label for="filter-start" class="booking-label">Starts on or after</label>
+            <input id="filter-start" class="booking-input" type="date" />
+          </div>
+          <div>
+            <label for="filter-end" class="booking-label">Ends on or before</label>
+            <input id="filter-end" class="booking-input" type="date" />
+          </div>
+          <div class="trip-filter-clear">
+            <button id="clear-trip-filters" class="button button-secondary" type="button">Clear filters</button>
+          </div>
         </div>
         <div class="trip-list" id="trip-list"></div>
         <p id="trip-list-message" class="trip-message" role="status" aria-live="polite"></p>
+        <nav id="trip-pager" class="booking-pager" aria-label="Trip pages" hidden>
+          <button id="trip-prev" class="button button-secondary" type="button">&larr; Previous</button>
+          <span id="trip-page-label"></span>
+          <button id="trip-next" class="button button-secondary" type="button">Next &rarr;</button>
+        </nav>
       </section>
     </main>
   </body>

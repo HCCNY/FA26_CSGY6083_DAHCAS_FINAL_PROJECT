@@ -1,4 +1,4 @@
-"""Payments against a booking (ADH_TRANSACTION).
+"""Payments against a booking, and refunds (ADH_TRANSACTION).
 
 Money rules, all taken from sql/schema.sql and the Part 1 design:
 
@@ -52,8 +52,9 @@ class PaymentRejectedError(Exception):
 class Payment:
     transaction_id: int
     payment_date: date
-    payment_amount: Decimal
+    payment_amount: Decimal  # always 0 or more; transaction_type says which way the money went
     payment_method: str
+    transaction_type: str = "PAYMENT"  # "PAYMENT" (money in) or "REFUND" (money back out)
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,7 @@ class BookingPayments:
                     "payment_date": p.payment_date.isoformat(),
                     "payment_amount": str(p.payment_amount),
                     "payment_method": p.payment_method,
+                    "transaction_type": p.transaction_type,
                 }
                 for p in self.payments
             ],
@@ -121,13 +123,14 @@ _SELECT_PACKAGES = """
 """
 
 _SELECT_PAID = """
-    SELECT COALESCE(SUM(PAYMENT_AMOUNT), 0)
+    SELECT COALESCE(SUM(CASE WHEN TRANSACTION_TYPE = 'REFUND'
+                             THEN -PAYMENT_AMOUNT ELSE PAYMENT_AMOUNT END), 0)
     FROM ADH_TRANSACTION
     WHERE BOOKING_ID = %s
 """
 
 _SELECT_PAYMENTS = """
-    SELECT TRANSACTION_ID, PAYMENT_DATE, PAYMENT_AMOUNT, PAYMENT_METHOD
+    SELECT TRANSACTION_ID, PAYMENT_DATE, PAYMENT_AMOUNT, PAYMENT_METHOD, TRANSACTION_TYPE
     FROM ADH_TRANSACTION
     WHERE BOOKING_ID = %s
     ORDER BY PAYMENT_DATE, TRANSACTION_ID
@@ -189,6 +192,7 @@ def _read_payments(cursor, booking_id: int) -> list[Payment]:
             payment_date=r[1],
             payment_amount=money(r[2]),
             payment_method=str(decode_db_value(r[3])),
+            transaction_type=str(decode_db_value(r[4])),
         )
         for r in cursor.fetchall()
     ]

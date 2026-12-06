@@ -1,20 +1,17 @@
 """Delete trip API endpoint."""
 
 import logging
-from dataclasses import Field
-from datetime import date
-from typing import Dict, Union
-from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, status
 
 import mysql.connector
 
 from app.database.mysql import get_connection
+from app.dependencies.auth import require_admin
 
 router = APIRouter(tags=["trips"])
 logger = logging.getLogger("uvicorn.error")
 
-@router.delete("/delete_trip/{trip_id}", status_code=status.HTTP_200_OK)
+@router.delete("/delete_trip/{trip_id}", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin)])
 def delete_trip(trip_id: int):
     """Delete a cruise trip record."""
     connection = None

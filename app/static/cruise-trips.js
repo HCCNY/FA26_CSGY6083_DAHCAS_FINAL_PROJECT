@@ -13,6 +13,19 @@ const submitButton = form.querySelector('button[type="submit"]');
 let ships = [];
 let ports = [];
 let submitting = false;
+let currentPage = 1;
+let focusTripId = null; // set by /admin/cruise-trips?book=ID so that trip is on screen
+
+const tripSort = document.querySelector("#trip-sort");
+const filterShip = document.querySelector("#filter-ship");
+const filterStart = document.querySelector("#filter-start");
+const filterEnd = document.querySelector("#filter-end");
+const clearTripFilters = document.querySelector("#clear-trip-filters");
+const tripPager = document.querySelector("#trip-pager");
+const tripPrev = document.querySelector("#trip-prev");
+const tripNext = document.querySelector("#trip-next");
+const tripPageLabel = document.querySelector("#trip-page-label");
+const tripFilterControls = [tripSort, filterShip, filterStart, filterEnd];
 
 async function requestJson(url, options) {
   const response = await fetch(url, options);
@@ -163,32 +176,235 @@ async function verifyPortStops(tripId, expectedStops) {
   return matches;
 }
 
-async function loadTrips() {
+async function loadTrips(page = currentPage) {
   listMessage.textContent = "Loading scheduled trips...";
+  const params = new URLSearchParams({ sort: tripSort.value, page });
+  if (filterShip.value) params.set("ship_id", filterShip.value);
+  if (filterStart.value) params.set("start_from", filterStart.value);
+  if (filterEnd.value) params.set("end_to", filterEnd.value);
+  if (focusTripId) params.set("trip_id", focusTripId);
   try {
-    const response = await fetch("/current_trips");
-    const data = await response.json();
-    if (!response.ok && !(response.status === 404 && data.detail === "No current cruise trips found")) {
-      throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${response.status}`);
-    }
-    const trips = response.ok ? data.trips : [];
-    const stopData = await requestJson("/current_port_stops");
-    renderTrips(trips, stopData.port_stops);
+    const data = await requestJson(`/api/admin/trips?${params}`);
+    renderTrips(data);
     listMessage.textContent = "";
   } catch (error) {
     tripList.replaceChildren();
     tripCount.textContent = "";
+    tripPager.hidden = true;
     listMessage.textContent = `Couldn't load scheduled trips: ${error.message}. Refresh the page to retry.`;
   }
 }
 
-function renderTrips(trips, stops) {
+// An "Edit dates" panel inside a trip card. The server decides if the change is allowed
+// (e.g. a booked trip must keep its length) and its message is shown here.
+function toggleDateEditor(trip, details, button) {
+  const existing = details.querySelector(".trip-date-editor");
+  if (existing) {
+    existing.remove();
+    button.setAttribute("aria-expanded", "false");
+    return;
+  }
+  button.setAttribute("aria-expanded", "true");
+
+  const editor = document.createElement("form");
+  editor.className = "trip-date-editor";
+  const makeField = (labelText, value) => {
+    const label = document.createElement("label");
+    label.className = "booking-label";
+    label.textContent = labelText;
+    const input = document.createElement("input");
+    input.className = "booking-input";
+    input.type = "date";
+    input.required = true;
+    input.value = value;
+    label.append(input);
+    return [label, input];
+  };
+  const hasSailed = trip.START_DATE < todayIso();
+  const [startLabel, startInput] = makeField("Start date", trip.START_DATE);
+  startInput.disabled = hasSailed; // a trip that has sailed keeps its start date
+  const [endLabel, endInput] = makeField("End date", trip.END_DATE);
+  const hint = document.createElement("p");
+  hint.className = "trip-date-hint";
+  hint.textContent = hasSailed
+    ? "This trip has sailed, so its start date is fixed. Changing the end date changes the " +
+      "number of nights, and what its bookings owe follows it."
+    : "If the trip keeps its length, its port stops move with it. A trip that already has " +
+      "bookings must keep its number of nights.";
+  const buttons = document.createElement("div");
+  buttons.className = "trip-date-buttons";
+  const save = document.createElement("button");
+  save.className = "button button-primary";
+  save.type = "submit";
+  save.textContent = "Save dates";
+  const cancel = document.createElement("button");
+  cancel.className = "button button-secondary";
+  cancel.type = "button";
+  cancel.textContent = "Cancel";
+  cancel.addEventListener("click", () => toggleDateEditor(trip, details, button));
+  buttons.append(save, cancel);
+  const status = document.createElement("p");
+  status.className = "trip-message";
+  status.setAttribute("role", "status");
+  editor.append(startLabel, endLabel, hint, buttons, status);
+
+  editor.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (endInput.value <= startInput.value) {
+      status.textContent = "End date must be after the start date.";
+      return;
+    }
+    save.disabled = true;
+    status.textContent = "Saving...";
+    try {
+      const result = await requestJson(`/api/admin/trips/${trip.TRIP_ID}/dates`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ start_date: startInput.value, end_date: endInput.value }),
+      });
+      await loadTrips(currentPage);
+      const moved = result.stops_shifted
+        ? ` ${result.stops_shifted} port ${result.stops_shifted === 1 ? "stop" : "stops"} moved with it.`
+        : "";
+      const repriced = result.nights_changed && result.bookings
+        ? ` Its ${result.bookings} ${result.bookings === 1 ? "booking now reflects" : "bookings now reflect"} the new length.`
+        : "";
+      listMessage.textContent = `Trip ${trip.TRIP_ID} dates updated.${moved}${repriced}`;
+    } catch (error) {
+      status.textContent = error.message;
+      save.disabled = false;
+    }
+  });
+  details.append(editor);
+  startInput.focus();
+}
+
+// One line of a trip's itinerary, with Edit (change the arrival/departure) and Remove
+// buttons. Sailed trips can be corrected too (delays). The server checks the dates.
+function buildStopItem(trip, stop, portName) {
+  const item = document.createElement("li");
+  const stopText = `${portName}: ${formatDateTime(stop.PSTART_DATE)} – ${formatDateTime(stop.PEND_DATE)}`;
+
+  const showSummary = () => {
+    item.replaceChildren();
+    const line = document.createElement("div");
+    line.className = "stop-line";
+    item.append(line);
+    const text = document.createElement("span");
+    text.textContent = stopText;
+    line.append(text);
+    const tools = document.createElement("span");
+    tools.className = "stop-tools";
+    const edit = document.createElement("button");
+    edit.className = "button-link";
+    edit.type = "button";
+    edit.textContent = "Edit";
+    edit.setAttribute("aria-label", `Edit stop ${stop.STOP_NO}, ${portName}`);
+    edit.addEventListener("click", showEditor);
+    const remove = document.createElement("button");
+    remove.className = "button-link button-link-danger";
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove stop ${stop.STOP_NO}, ${portName}`);
+    remove.addEventListener("click", async () => {
+      if (!window.confirm(`Remove ${portName} (stop ${stop.STOP_NO}) from trip ${trip.TRIP_ID}?`)) {
+        return;
+      }
+      remove.disabled = true;
+      try {
+        await requestJson(`/api/admin/trips/${trip.TRIP_ID}/stops/${stop.STOP_NO}`, {
+          method: "DELETE",
+        });
+        await loadTrips(currentPage);
+        listMessage.textContent = `${portName} removed from trip ${trip.TRIP_ID}.`;
+      } catch (error) {
+        listMessage.textContent = `Couldn't remove stop: ${error.message}`;
+        remove.disabled = false;
+      }
+    });
+    tools.append(edit, remove);
+    line.append(tools);
+  };
+
+  const showEditor = () => {
+    item.replaceChildren();
+    const form = document.createElement("form");
+    form.className = "stop-editor";
+    const field = (labelText, value) => {
+      const label = document.createElement("label");
+      label.className = "booking-label";
+      label.textContent = labelText;
+      const input = document.createElement("input");
+      input.className = "booking-input";
+      input.type = "datetime-local";
+      input.required = true;
+      input.value = value.slice(0, 16);
+      label.append(input);
+      return [label, input];
+    };
+    const [arrivalLabel, arrival] = field(`${portName}: arrival`, stop.PSTART_DATE);
+    const [departureLabel, departure] = field("Departure", stop.PEND_DATE);
+    const buttons = document.createElement("div");
+    buttons.className = "trip-date-buttons";
+    const save = document.createElement("button");
+    save.className = "button button-primary";
+    save.type = "submit";
+    save.textContent = "Save stop";
+    const cancel = document.createElement("button");
+    cancel.className = "button button-secondary";
+    cancel.type = "button";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", showSummary);
+    buttons.append(save, cancel);
+    const status = document.createElement("p");
+    status.className = "trip-message";
+    status.setAttribute("role", "status");
+    form.append(arrivalLabel, departureLabel, buttons, status);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (departure.value <= arrival.value) {
+        status.textContent = "Departure must be after arrival.";
+        return;
+      }
+      save.disabled = true;
+      status.textContent = "Saving...";
+      try {
+        await requestJson(`/api/admin/trips/${trip.TRIP_ID}/stops/${stop.STOP_NO}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pstart_date: arrival.value, pend_date: departure.value }),
+        });
+        await loadTrips(currentPage);
+        listMessage.textContent = `${portName} updated on trip ${trip.TRIP_ID}.`;
+      } catch (error) {
+        status.textContent = error.message;
+        save.disabled = false;
+      }
+    });
+    item.append(form);
+    arrival.focus();
+  };
+
+  showSummary();
+  return item;
+}
+
+function renderTrips(data) {
+  const trips = data.trips;
   tripList.replaceChildren();
-  tripCount.textContent = `${trips.length} ${trips.length === 1 ? "trip" : "trips"}`;
+  tripCount.textContent = `${data.total} ${data.total === 1 ? "trip" : "trips"}`;
+  currentPage = data.page;
+  tripPager.hidden = data.pages <= 1;
+  tripPageLabel.textContent = `Page ${data.page} of ${data.pages}`;
+  tripPrev.disabled = data.page <= 1;
+  tripNext.disabled = data.page >= data.pages;
   if (trips.length === 0) {
     const emptyState = document.createElement("p");
     emptyState.className = "empty-state-message";
-    emptyState.textContent = "There are no scheduled trips yet.";
+    const filtered = tripFilterControls.some((c) => c.value !== (c.options?.[0]?.value ?? "")) || focusTripId;
+    emptyState.textContent = filtered
+      ? "No trips match these filters."
+      : "There are no scheduled trips yet.";
     tripList.append(emptyState);
     return;
   }
@@ -210,12 +426,9 @@ function renderTrips(trips, stops) {
       `${formatDate(trip.START_DATE)} – ${formatDate(trip.END_DATE)} · ${nights} nights · Trip ${trip.TRIP_ID}`;
     const itinerary = document.createElement("ol");
     itinerary.className = "trip-itinerary";
-    for (const stop of stops.filter((stop) => stop.TRIP_ID === trip.TRIP_ID)) {
-      const stopItem = document.createElement("li");
+    for (const stop of trip.stops) {
       const portName = portNames.get(stop.PORT_ID) ?? `Port ${stop.PORT_ID}`;
-      stopItem.textContent =
-        `${portName}: ${formatDateTime(stop.PSTART_DATE)} – ${formatDateTime(stop.PEND_DATE)}`;
-      itinerary.append(stopItem);
+      itinerary.append(buildStopItem(trip, stop, portName));
     }
     const removeButton = document.createElement("button");
     removeButton.className = "button button-danger";
@@ -255,6 +468,16 @@ function renderTrips(trips, stops) {
       sailed.textContent = "Sailed";
       actions.append(sailed);
     }
+    {
+      const editButton = document.createElement("button");
+      editButton.className = "button button-secondary";
+      editButton.type = "button";
+      editButton.textContent = "Edit dates";
+      editButton.setAttribute("aria-label", `Edit dates of ${name} trip ${trip.TRIP_ID}`);
+      editButton.setAttribute("aria-expanded", "false");
+      editButton.addEventListener("click", () => toggleDateEditor(trip, details, editButton));
+      actions.append(editButton);
+    }
     actions.append(removeButton);
     item.id = `trip-${trip.TRIP_ID}`;
     item.append(details, actions);
@@ -263,6 +486,17 @@ function renderTrips(trips, stops) {
 }
 
 addStopButton.addEventListener("click", addPortStop);
+
+for (const control of tripFilterControls) {
+  control.addEventListener("change", () => loadTrips(1));
+}
+clearTripFilters.addEventListener("click", () => {
+  for (const control of tripFilterControls) control.value = control.options?.[0]?.value ?? "";
+  focusTripId = null;
+  loadTrips(1);
+});
+tripPrev.addEventListener("click", () => loadTrips(currentPage - 1));
+tripNext.addEventListener("click", () => loadTrips(currentPage + 1));
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -382,6 +616,8 @@ async function initialize() {
       option.value = ship.SHIP_ID;
       option.textContent = ship.SHIP_NAME;
       shipSelect.append(option);
+      const filterOption = option.cloneNode(true);
+      filterShip.append(filterOption);
     }
     shipSelect.disabled = ships.length === 0;
     addStopButton.disabled = ports.length === 0;
@@ -390,7 +626,9 @@ async function initialize() {
     tripMessage.textContent = ships.length === 0 || ports.length === 0
       ? "Add at least one ship and one port before creating a trip."
       : "";
-    await loadTrips();
+    const requested = Number(new URLSearchParams(window.location.search).get("book"));
+    if (requested) focusTripId = requested;
+    await loadTrips(1);
     openRequestedBooking();
   } catch (error) {
     tripMessage.textContent = `Couldn't load ships or ports: ${error.message}. Refresh the page to retry.`;

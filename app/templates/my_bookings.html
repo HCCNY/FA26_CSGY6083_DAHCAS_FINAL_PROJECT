@@ -3,13 +3,16 @@
 {% block title %}My Bookings | ADH Cruises{% endblock %}
 
 {% block content %}
-<main class="bookings-page">
+<main class="bookings-page" data-csrf="{{ csrf_token }}">
   <h1 class="page-title">
     {% if current_user.is_admin %}All bookings{% else %}My bookings{% endif %}
   </h1>
 
   {% if paid %}
     <div class="alert alert-success" role="status">{{ paid }}</div>
+  {% endif %}
+  {% if updated %}
+    <div class="alert alert-success" role="status">{{ updated }}</div>
   {% endif %}
   {% if error %}
     <div class="alert alert-error" role="alert">{{ error }}</div>
@@ -49,11 +52,16 @@
       </dl>
 
       {% if line.payments.payments %}
-        <h3 class="payments-heading">Payments made</h3>
+        <h3 class="payments-heading">Payments and refunds</h3>
         <ul class="payment-list">
           {% for payment in line.payments.payments %}
-            <li>{{ payment.payment_date }} &middot; ${{ payment.payment_amount }}
-                &middot; {{ payment.payment_method }}</li>
+            {% if payment.transaction_type == "REFUND" %}
+              <li>{{ payment.payment_date }} &middot; Refund &minus;${{ payment.payment_amount }}
+                  &middot; to {{ payment.payment_method }}</li>
+            {% else %}
+              <li>{{ payment.payment_date }} &middot; ${{ payment.payment_amount }}
+                  &middot; {{ payment.payment_method }}</li>
+            {% endif %}
           {% endfor %}
         </ul>
       {% endif %}
@@ -84,7 +92,16 @@
       {% else %}
         <p class="paid-in-full">Paid in full.</p>
       {% endif %}
+
+      {% if line.start_date >= today %}
+        <div class="booking-change" data-booking-id="{{ line.booking_id }}">
+          <button class="button button-secondary change-trip" type="button" aria-expanded="false">
+            Change this trip
+          </button>
+        </div>
+      {% endif %}
     </section>
   {% endfor %}
 </main>
+<script src="/static/my-bookings.js?v=2" defer></script>
 {% endblock %}

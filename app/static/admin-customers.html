@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#155eef" />
+    <title>Manage Customers | ADH Cruises</title>
+    <link rel="stylesheet" href="../static/styles.css?v=20" />
+    <script src="../static/admin-customers.js?v=5" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="ADH Cruises home">ADH Cruises</a>
+      <nav class="navigation" aria-label="Main navigation">
+        <a class="nav-link" href="/admin/dashboard">Admin dashboard</a>
+        <a class="button button-light" href="/logout">Sign Out</a>
+      </nav>
+    </header>
+
+    <main class="dashboard">
+      <a class="back-link" href="/admin/dashboard">&larr; Back to admin dashboard</a>
+      <section class="dashboard-heading">
+        <p class="section-label">ADMINISTRATION</p>
+        <h1>Manage customers</h1>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="customer-search-heading">
+        <h2 id="customer-search-heading">Find a customer</h2>
+        <form id="search-form" class="booking-search" role="search">
+          <label for="search-name" class="booking-label">Name, email or username</label>
+          <div class="booking-search-row">
+            <input id="search-name" class="booking-input" type="search" maxlength="80"
+                   placeholder="Name, email or username" autocomplete="off" />
+            <button class="button button-primary" type="submit">Search</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="customer-list-heading">
+        <div class="section-heading">
+          <h2 id="customer-list-heading">Customers</h2>
+          <span id="customer-count" class="trip-count"></span>
+        </div>
+        <div class="trip-list" id="customer-list"></div>
+        <p id="customer-message" class="trip-message" role="status" aria-live="polite"></p>
+        <nav id="pager" class="booking-pager" aria-label="Customer pages" hidden>
+          <button id="prev-page" class="button button-secondary" type="button">&larr; Previous</button>
+          <span id="page-label"></span>
+          <button id="next-page" class="button button-secondary" type="button">Next &rarr;</button>
+        </nav>
+      </section>
+    </main>
+  </body>
+</html>

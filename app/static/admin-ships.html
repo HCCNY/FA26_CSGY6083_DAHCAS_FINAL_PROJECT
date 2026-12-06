@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#155eef" />
+    <title>Manage Cruise Ships | ADH Cruises</title>
+    <link rel="stylesheet" href="../static/styles.css?v=20" />
+    <script src="../static/admin-ships.js?v=2" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="ADH Cruises home">ADH Cruises</a>
+      <nav class="navigation" aria-label="Main navigation">
+        <a class="nav-link" href="/admin/dashboard">Admin dashboard</a>
+        <a class="button button-light" href="/logout">Sign Out</a>
+      </nav>
+    </header>
+
+    <main class="dashboard">
+      <a class="back-link" href="/admin/dashboard">&larr; Back to admin dashboard</a>
+      <section class="dashboard-heading">
+        <p class="section-label">ADMINISTRATION</p>
+        <h1>Manage cruise ships</h1>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="add-ship-heading">
+        <h2 id="add-ship-heading">Add a cruise ship</h2>
+        <form id="ship-form" class="customer-editor">
+          <div class="customer-editor-grid">
+            <label class="booking-label">Ship name
+              <input id="ship-name" class="booking-input" type="text" maxlength="30" required />
+            </label>
+            <label class="booking-label">Floors (1 to 99)
+              <input id="ship-floors" class="booking-input" type="number" min="1" max="99" required />
+            </label>
+          </div>
+          <h3>Rooms</h3>
+          <p class="page-description">
+            How many rooms of each type the ship has. Customers can only book a ship's rooms, and
+            each trip needs a nightly price for every type listed here. Rooms are spread over the
+            ship's bow, stern, port and starboard sides.
+          </p>
+          <div id="room-counts" class="customer-editor-grid"></div>
+          <div class="trip-date-buttons">
+            <button class="button button-primary" type="submit">Add ship</button>
+          </div>
+          <p id="form-message" class="trip-message" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="ship-list-heading">
+        <div class="section-heading">
+          <h2 id="ship-list-heading">Ships</h2>
+          <div class="booking-heading-tools">
+            <span id="ship-count" class="trip-count"></span>
+            <label for="ship-sort" class="booking-sort-label">Sort by</label>
+            <select id="ship-sort" class="booking-input booking-sort">
+              <option value="name_asc">Name: A to Z</option>
+              <option value="name_desc">Name: Z to A</option>
+              <option value="floors_desc">Floors: most first</option>
+              <option value="floors_asc">Floors: fewest first</option>
+              <option value="rooms_desc">Rooms: most first</option>
+              <option value="rooms_asc">Rooms: fewest first</option>
+              <option value="trips_desc">Trips: most first</option>
+              <option value="trips_asc">Trips: fewest first</option>
+            </select>
+          </div>
+        </div>
+        <div class="trip-list" id="ship-list"></div>
+        <p id="ship-message" class="trip-message" role="status" aria-live="polite"></p>
+        <nav id="pager" class="booking-pager" aria-label="Ship pages" hidden>
+          <button id="prev-page" class="button button-secondary" type="button">&larr; Previous</button>
+          <span id="page-label"></span>
+          <button id="next-page" class="button button-secondary" type="button">Next &rarr;</button>
+        </nav>
+      </section>
+    </main>
+  </body>
+</html>

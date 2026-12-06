@@ -271,12 +271,14 @@ CREATE TABLE ADH_TRANSACTION (
     PAYMENT_AMOUNT DECIMAL(9,2)  NOT NULL DEFAULT 0 COMMENT 'Payment amount',
     PAYMENT_METHOD VARCHAR(30)   COLLATE utf8mb4_bin NOT NULL COMMENT 'Payment method: Credit Card, Debit Card, Apple Pay, PayPal, Gift Card or Bank Transfer',
     BOOKING_ID     INT           NOT NULL COMMENT 'Booking ID',
+    TRANSACTION_TYPE VARCHAR(10) COLLATE utf8mb4_bin NOT NULL DEFAULT 'PAYMENT' COMMENT 'PAYMENT (money in) or REFUND (money back to the customer)',
     CONSTRAINT ADH_TRANSACTION_PK PRIMARY KEY (TRANSACTION_ID),
     CONSTRAINT ADH_TRANSACTION_BOOKING_FK FOREIGN KEY (BOOKING_ID)
         REFERENCES ADH_BOOKING (BOOKING_ID) ON DELETE RESTRICT,
     CONSTRAINT C_TRANSACTION_AMOUNT CHECK (PAYMENT_AMOUNT >= 0),
+    CONSTRAINT C_TRANSACTION_TYPE CHECK (TRANSACTION_TYPE IN ('PAYMENT', 'REFUND')),
     CONSTRAINT C_TRANSACTION_METHOD CHECK (PAYMENT_METHOD IN ('Credit Card', 'Debit Card', 'Apple Pay', 'PayPal', 'Gift Card', 'Bank Transfer'))
-) COMMENT = 'A payment toward a booking; a booking can be paid in several parts';
+) COMMENT = 'A payment toward a booking, or a refund back to the customer; a booking can be paid in several parts';
 
 
 -- Audit trail for payments. A trigger (below) copies every change made to

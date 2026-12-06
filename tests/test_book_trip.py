@@ -270,7 +270,7 @@ def test_nothing_is_saved_when_a_package_is_for_someone_outside_the_group():
 
 
 @needs_mysql
-def test_creating_a_trip_saves_a_price_for_every_room_type_on_the_ship():
+def test_creating_a_trip_saves_a_price_for_every_room_type_on_the_ship(act_as_admin):
     client = TestClient(app)
     ship_id = _run("SELECT SHIP_ID FROM ADH_TRIP WHERE TRIP_ID = 1")[0][0]
     room_types = client.get(f"/ship_room_types/{ship_id}").json()["room_types"]

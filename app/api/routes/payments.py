@@ -1,5 +1,6 @@
 """Payment API endpoints: pay toward a booking and see what is left to pay."""
 
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote_plus
 
@@ -21,6 +22,9 @@ from app.repositories.payment_repository import (
     list_bookings,
 )
 from app.repositories.user_repository import AuthenticatedUser
+
+# Errors that mean "MySQL is unavailable or returned something unusable" (used by the edit routes too).
+DB_ERRORS_FOR_EDIT = (mysql.connector.Error, KeyError, ValueError, InvalidOperation)
 
 router = APIRouter(tags=["payments"])
 
@@ -116,6 +120,36 @@ def make_payment(
     return updated.as_dict()
 
 
+@router.get("/api/my-trips")
+def my_trips(
+    current_user: AuthenticatedUser = Depends(require_authenticated),
+) -> dict:
+    """The signed-in customer's group's bookings, for the dashboard's trip list."""
+    # An admin has no travel group of their own, so they have no trips.
+    if current_user.group_id is None:
+        return {"trips": []}
+    try:
+        lines = list_bookings(current_user.group_id)
+    except (mysql.connector.Error, KeyError, ValueError, InvalidOperation) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not load your trips from MySQL",
+        ) from exc
+    return {
+        "trips": [
+            {
+                "booking_id": line.booking_id,
+                "ship_name": line.ship_name,
+                "start_date": line.start_date.isoformat(),
+                "end_date": line.end_date.isoformat(),
+                "nights": line.payments.nights,
+                "balance": str(line.payments.balance),
+            }
+            for line in lines
+        ]
+    }
+
+
 # --- the page a customer actually uses --------------------------------------
 
 
@@ -123,6 +157,7 @@ def make_payment(
 def my_bookings_page(
     request: Request,
     paid: str | None = None,
+    updated: str | None = None,
     error: str | None = None,
     current_user: AuthenticatedUser | None = Depends(get_current_user),
 ):
@@ -149,6 +184,8 @@ def my_bookings_page(
             "bookings": bookings,
             "methods": PAYMENT_METHODS,
             "paid": paid,
+            "updated": updated,
+            "today": date.today(),
             "error": error or load_error,
         },
     )

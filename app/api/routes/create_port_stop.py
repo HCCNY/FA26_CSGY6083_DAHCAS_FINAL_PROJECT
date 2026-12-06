@@ -4,10 +4,11 @@ from datetime import datetime
 import logging
 
 import mysql.connector
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 
 from app.database.mysql import get_connection
+from app.dependencies.auth import require_admin
 
 router = APIRouter(tags=["port stops"])
 logger = logging.getLogger("uvicorn.error")
@@ -33,7 +34,7 @@ class PortStopCreate(PortStopDetails):
     trip_id: int = Field(gt=0, le=2147483647)
 
 
-@router.post("/create_port_stop", status_code=status.HTTP_201_CREATED)
+@router.post("/create_port_stop", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)])
 def create_port_stop(port_stop: PortStopCreate):
     """Create a port stop using its trip ID and stop number."""
     logger.info(

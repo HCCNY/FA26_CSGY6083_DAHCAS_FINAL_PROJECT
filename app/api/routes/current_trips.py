@@ -1,10 +1,8 @@
 """Get current cruise-trip API endpoint."""
 
-from typing import Dict, Union
 
 import mysql.connector
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, Field
 
 from app.database.mysql import get_connection
 
