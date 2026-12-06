@@ -1878,3 +1878,14 @@ select option {
     grid-template-columns: 1fr;
   }
 }
+
+.account-page .auth-card {
+  max-width: 640px;
+}
+
+.account-section-title {
+  margin: 28px 0 14px;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 500;
+}

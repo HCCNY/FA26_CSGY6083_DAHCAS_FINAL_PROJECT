@@ -44,7 +44,7 @@ def fake_db():
 def test_anonymous_visitors_are_sent_to_login_or_rejected(fake_db):
     client = TestClient(app)
 
-    for page in ("/dashboard", *ADMIN_PAGES):
+    for page in ("/dashboard", "/account", *ADMIN_PAGES):
         response = client.get(page, follow_redirects=False)
         assert response.status_code == 303, page
         assert response.headers["location"] == "/login", page

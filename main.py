@@ -31,7 +31,7 @@ mimetypes.add_type("text/css", ".css")
 load_dotenv()
 
 _DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
-_NO_STORE_PREFIXES = ("/login", "/register", "/logout", "/auth", "/api/admin", "/dashboard", "/admin", "/make_payment", "/booking_payments", "/my-bookings", "/book_trip")
+_NO_STORE_PREFIXES = ("/login", "/register", "/logout", "/auth", "/account", "/api/admin", "/dashboard", "/admin", "/make_payment", "/booking_payments", "/my-bookings", "/book_trip")
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -82,4 +82,4 @@ app.mount(
     "/static",
     StaticFiles(directory=Path(__file__).resolve().parent / "app" / "static"),
     name="static",
-)
+)

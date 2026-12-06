@@ -207,3 +207,50 @@ def register_customer(
         email=data.email,
         phone=data.phone,
     )
+
+
+# --- the signed-in user's own account page --------------------------------------
+
+PROFILE_FIELDS = (
+    "first_name", "last_name", "dob", "gender", "street", "city", "state",
+    "zipcode", "country", "nationality", "email", "phone",
+)
+
+
+def get_customer_profile(customer_id: int) -> dict | None:
+    """A customer's details as strings, ready to fill the account form. None if missing."""
+    sql = (
+        "SELECT F_NAME, L_NAME, DOB, GENDER, STREET, CITY, STATE, ZIPCODE, COUNTRY, "
+        "NATIONALITY, EMAIL, PHONE FROM ADH_CUSTOMER WHERE CUSTOMER_ID = %s"
+    )
+    with db_cursor() as cursor:
+        cursor.execute(sql, (int(customer_id),))
+        row = cursor.fetchone()
+    if row is None:
+        return None
+    values = []
+    for value in row:
+        if value is None:
+            values.append("")
+        elif hasattr(value, "isoformat"):  # the date of birth
+            values.append(value.isoformat())
+        else:
+            values.append(str(decode_db_value(value)))
+    return dict(zip(PROFILE_FIELDS, values))
+
+
+def get_password_hash(user_id: int) -> str | None:
+    """The stored bcrypt hash for a login, to check a 'current password'. None if missing."""
+    with db_cursor() as cursor:
+        cursor.execute("SELECT PASSWORD_HASH FROM ADH_USER_ACCOUNT WHERE USER_ID = %s", (int(user_id),))
+        row = cursor.fetchone()
+    return None if row is None else str(decode_db_value(row[0]))
+
+
+def set_password_hash(user_id: int, password_hash: str) -> None:
+    """Store a new password hash (never the password itself) for a login."""
+    with db_transaction() as cursor:
+        cursor.execute(
+            "UPDATE ADH_USER_ACCOUNT SET PASSWORD_HASH = %s WHERE USER_ID = %s",
+            (password_hash, int(user_id)),
+        )

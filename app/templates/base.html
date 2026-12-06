@@ -19,6 +19,7 @@
           {% else %}
             <a class="button button-light" href="/my-bookings">My Bookings</a>
           {% endif %}
+          <a class="button button-light" href="/account">My Account</a>
           <form class="inline-form" method="post" action="/logout">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <button class="button button-outline" type="submit">Log Out</button>
