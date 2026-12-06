@@ -36,7 +36,8 @@ _SELECT_PAGE = """
            c.DOB, c.STREET, c.CITY, c.STATE, c.ZIPCODE, c.COUNTRY, c.GENDER, c.NATIONALITY,
            (SELECT COUNT(*) FROM ADH_CUSTOMER m WHERE m.GROUP_ID = c.GROUP_ID),
            (SELECT COUNT(*) FROM ADH_BOOKING b WHERE b.GROUP_ID = c.GROUP_ID),
-           (SELECT COALESCE(SUM(x.PAYMENT_AMOUNT), 0)
+           (SELECT COALESCE(SUM(CASE WHEN x.TRANSACTION_TYPE = 'REFUND'
+                                     THEN -x.PAYMENT_AMOUNT ELSE x.PAYMENT_AMOUNT END), 0)
               FROM ADH_TRANSACTION x
               JOIN ADH_BOOKING b2 ON b2.BOOKING_ID = x.BOOKING_ID
              WHERE b2.GROUP_ID = c.GROUP_ID)
@@ -153,7 +154,8 @@ def delete_customer(customer_id: int) -> dict:
             booking_ids = [int(b[0]) for b in cursor.fetchall()]
             for booking_id in booking_ids:
                 cursor.execute(
-                    "SELECT COALESCE(SUM(PAYMENT_AMOUNT), 0) FROM ADH_TRANSACTION "
+                    "SELECT COALESCE(SUM(CASE WHEN TRANSACTION_TYPE = 'REFUND' "
+                    "THEN -PAYMENT_AMOUNT ELSE PAYMENT_AMOUNT END), 0) FROM ADH_TRANSACTION "
                     "WHERE BOOKING_ID = %s",
                     (booking_id,),
                 )

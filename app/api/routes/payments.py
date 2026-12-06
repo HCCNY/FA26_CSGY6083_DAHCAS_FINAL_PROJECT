@@ -1,5 +1,6 @@
 """Payment API endpoints: pay toward a booking and see what is left to pay."""
 
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote_plus
 
@@ -21,6 +22,9 @@ from app.repositories.payment_repository import (
     list_bookings,
 )
 from app.repositories.user_repository import AuthenticatedUser
+
+# Errors that mean "MySQL is unavailable or returned something unusable" (used by the edit routes too).
+DB_ERRORS_FOR_EDIT = (mysql.connector.Error, KeyError, ValueError, InvalidOperation)
 
 router = APIRouter(tags=["payments"])
 
@@ -153,6 +157,7 @@ def my_trips(
 def my_bookings_page(
     request: Request,
     paid: str | None = None,
+    updated: str | None = None,
     error: str | None = None,
     current_user: AuthenticatedUser | None = Depends(get_current_user),
 ):
@@ -179,6 +184,8 @@ def my_bookings_page(
             "bookings": bookings,
             "methods": PAYMENT_METHODS,
             "paid": paid,
+            "updated": updated,
+            "today": date.today(),
             "error": error or load_error,
         },
     )

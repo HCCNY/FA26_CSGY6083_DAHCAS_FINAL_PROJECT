@@ -101,13 +101,14 @@ ORDER  BY sr.revenue DESC;
 
 -- ===========================================================================
 -- Q6  Top-N query
--- Business question: Which 5 bookings have received the most money in payments?
+-- Business question: Which 5 bookings have received the most money in payments, after refunds?
 -- (the biggest paying bookings, for VIP follow-up)
 -- ===========================================================================
 SELECT b.BOOKING_ID                        AS booking_id,
        s.SHIP_NAME                         AS ship_name,
-       COUNT(x.TRANSACTION_ID)             AS payments_made,
-       ROUND(SUM(x.PAYMENT_AMOUNT), 2)     AS total_paid
+       SUM(x.TRANSACTION_TYPE = 'PAYMENT') AS payments_made,
+       ROUND(SUM(CASE WHEN x.TRANSACTION_TYPE = 'REFUND'
+                      THEN -x.PAYMENT_AMOUNT ELSE x.PAYMENT_AMOUNT END), 2) AS total_paid
 FROM   ADH_BOOKING     b
 JOIN   ADH_TRANSACTION x ON x.BOOKING_ID = b.BOOKING_ID
 JOIN   ADH_TRIP        t ON t.TRIP_ID    = b.TRIP_ID

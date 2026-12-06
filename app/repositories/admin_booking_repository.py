@@ -58,7 +58,9 @@ _BALANCE_SQL = f"""(
                 FROM ADH_PACKAGE_BOOKED pb
                 JOIN ADH_PACKAGE p ON p.PACKAGE_ID = pb.PACKAGE_ID
                 WHERE pb.BOOKING_ID = b.BOOKING_ID), 0)
-    - COALESCE((SELECT SUM(x.PAYMENT_AMOUNT) FROM ADH_TRANSACTION x
+    - COALESCE((SELECT SUM(CASE WHEN x.TRANSACTION_TYPE = 'REFUND'
+                                THEN -x.PAYMENT_AMOUNT ELSE x.PAYMENT_AMOUNT END)
+                FROM ADH_TRANSACTION x
                 WHERE x.BOOKING_ID = b.BOOKING_ID), 0)
 )"""
 _PAYMENT_SQL = {
@@ -88,7 +90,11 @@ _SELECT_TRAVELERS = """
 """
 
 _LOCK_BOOKING = "SELECT BOOKING_ID FROM ADH_BOOKING WHERE BOOKING_ID = %s FOR UPDATE"
-_SUM_PAID = "SELECT COALESCE(SUM(PAYMENT_AMOUNT), 0) FROM ADH_TRANSACTION WHERE BOOKING_ID = %s"
+# What the customer has paid net of any refunds already made.
+_SUM_PAID = (
+    "SELECT COALESCE(SUM(CASE WHEN TRANSACTION_TYPE = 'REFUND' "
+    "THEN -PAYMENT_AMOUNT ELSE PAYMENT_AMOUNT END), 0) FROM ADH_TRANSACTION WHERE BOOKING_ID = %s"
+)
 _COUNT_PAID = "SELECT COUNT(*) FROM ADH_TRANSACTION WHERE BOOKING_ID = %s"
 _DELETE_PAYMENTS = "DELETE FROM ADH_TRANSACTION WHERE BOOKING_ID = %s"
 _DELETE_BOOKING = "DELETE FROM ADH_BOOKING WHERE BOOKING_ID = %s"
@@ -289,6 +295,50 @@ def get_booking_edit_options(booking_id: int) -> dict:
     }
 
 
+_OWED_AND_PAID = (
+    "SELECT DATEDIFF(t.END_DATE, t.START_DATE) * b.STATEROOM_PRICE_PER_NIGHT "
+    "+ COALESCE((SELECT SUM(p.RATE * IF(p.RATE_TYPE = 'N', DATEDIFF(t.END_DATE, t.START_DATE), 1)) "
+    "FROM ADH_PACKAGE_BOOKED pb JOIN ADH_PACKAGE p ON p.PACKAGE_ID = pb.PACKAGE_ID "
+    "WHERE pb.BOOKING_ID = b.BOOKING_ID), 0), "
+    "COALESCE((SELECT SUM(CASE WHEN x.TRANSACTION_TYPE = 'REFUND' "
+    "THEN -x.PAYMENT_AMOUNT ELSE x.PAYMENT_AMOUNT END) FROM ADH_TRANSACTION x "
+    "WHERE x.BOOKING_ID = b.BOOKING_ID), 0) "
+    "FROM ADH_BOOKING b JOIN ADH_TRIP t ON t.TRIP_ID = b.TRIP_ID WHERE b.BOOKING_ID = %s"
+)
+
+
+def _refund_overpayment(cursor, booking_id: int) -> Decimal:
+    """Refund whatever the customer has paid beyond the booking's current total.
+
+    Runs inside the caller's transaction, so it sees the booking as just changed and
+    commits or rolls back together with it. Returns the amount refunded (0 if none).
+    """
+    cursor.execute(_OWED_AND_PAID, (int(booking_id),))
+    total_due, paid = cursor.fetchone()
+    cursor.fetchall()
+    extra = Decimal(str(paid)) - Decimal(str(total_due))
+    if extra <= 0:
+        return Decimal("0.00")
+
+    # Back to the way the customer last paid.
+    cursor.execute(
+        "SELECT PAYMENT_METHOD FROM ADH_TRANSACTION WHERE BOOKING_ID = %s "
+        "AND TRANSACTION_TYPE = 'PAYMENT' ORDER BY PAYMENT_DATE DESC, TRANSACTION_ID DESC LIMIT 1",
+        (int(booking_id),),
+    )
+    row = cursor.fetchone()
+    cursor.fetchall()
+    if row is None:  # nothing was ever paid, so nothing can be overpaid
+        return Decimal("0.00")
+    cursor.execute(
+        "INSERT INTO ADH_TRANSACTION "
+        "(PAYMENT_DATE, PAYMENT_AMOUNT, PAYMENT_METHOD, TRANSACTION_TYPE, BOOKING_ID) "
+        "VALUES (CURDATE(), %s, %s, 'REFUND', %s)",
+        (str(extra.quantize(Decimal("0.01"))), decode_db_value(row[0]), int(booking_id)),
+    )
+    return extra
+
+
 def update_booking(booking_id: int, stateroom_id: int, packages: list[tuple[int, int]]) -> dict:
     """Change a booking's stateroom and/or its packages, all or nothing.
 
@@ -298,7 +348,10 @@ def update_booking(booking_id: int, stateroom_id: int, packages: list[tuple[int,
       was made at; a different kind takes the trip's current price for that kind.
     - The package list replaces the old one. Packages are per traveler, so each
       customer must be in the booking's group.
-    The invoice date and any payments stay as they are, so the balance can change.
+    The invoice date and earlier payments stay as they are, so the balance can change.
+    If the new total is less than what the customer has paid, the difference is
+    refunded automatically: a REFUND row is added to ADH_TRANSACTION in the same
+    transaction as the change, back to the method of their latest payment.
     """
     bid = int(booking_id)
     choices = sorted({(int(c), int(p)) for c, p in packages})
@@ -367,11 +420,12 @@ def update_booking(booking_id: int, stateroom_id: int, packages: list[tuple[int,
                     "VALUES (%s, %s, %s)",
                     (bid, customer_id, package_id),
                 )
+
+            refunded = _refund_overpayment(cursor, bid)
     except mysql.connector.IntegrityError as exc:
         if getattr(exc, "errno", None) == MYSQL_DUPLICATE_ENTRY_ERRNO:
             raise BookingRejectedError("That stateroom was just booked by someone else.") from exc
         raise
 
     summary = get_booking_payments(bid)
-    overpaid = max(Decimal("0.00"), summary.total_paid - summary.total_due)
-    return {**summary.as_dict(), "overpaid": str(overpaid.quantize(Decimal("0.01")))}
+    return {**summary.as_dict(), "refunded": str(refunded.quantize(Decimal("0.01")))}

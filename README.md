@@ -169,6 +169,11 @@ pytest -v
 - Triggers (or anything else whose body contains `;`) go between
   `DELIMITER //` and `DELIMITER ;` lines, as at the end of `sql/schema.sql`.
 - After editing either file, run `python -m app.database.init_db --reset`.
+  That wipes the database. To add a new column or rule to a database you
+  already have **without** losing its data, put the `ALTER` in a numbered file
+  in `sql/migrations/` and run `python -m app.database.migrate` (safe to run
+  twice). A database built before `ADH_TRANSACTION.TRANSACTION_TYPE` existed
+  needs this once.
 - To check row counts (e.g. for screenshots), run `sql/counts.sql` in MySQL
   Workbench.
 

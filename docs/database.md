@@ -123,6 +123,7 @@ erDiagram
     ADH_TRANSACTION {
         int TRANSACTION_ID PK
         int BOOKING_ID FK
+        string TRANSACTION_TYPE
     }
 ```
 
@@ -444,7 +445,9 @@ Which customer on a booking bought which package.
 
 ### ADH_TRANSACTION
 
-A payment toward a booking; a booking can be paid in several parts.
+A payment toward a booking, or a refund back to the customer; a booking can be
+paid in several parts. What a customer has paid is their payments minus their
+refunds.
 
 | Column | Type | Null? | Key | Description |
 | --- | --- | --- | --- | --- |
@@ -453,10 +456,12 @@ A payment toward a booking; a booking can be paid in several parts.
 | `PAYMENT_AMOUNT` | DECIMAL(9,2) | No |  | Payment amount (default 0.00) |
 | `PAYMENT_METHOD` | VARCHAR(30) | No |  | Payment method: Credit Card, Debit Card, Apple Pay, PayPal, Gift Card or Bank Transfer |
 | `BOOKING_ID` | INT | No | FK → ADH_BOOKING | Booking ID |
+| `TRANSACTION_TYPE` | VARCHAR(10) | No |  | `PAYMENT` (money in, the default) or `REFUND` (money back to the customer) |
 
 **Rules:**
 
-- `PAYMENT_AMOUNT` is 0 or more and defaults to 0.
+- `PAYMENT_AMOUNT` is 0 or more and defaults to 0. A refund is stored as a positive amount with `TRANSACTION_TYPE` = `REFUND`, never as a negative number.
+- `TRANSACTION_TYPE` is `PAYMENT` or `REFUND`. A refund is added automatically when a booking is changed to a lower total than the customer has already paid, back to the method of their latest payment.
 - `PAYMENT_METHOD` is `Credit Card`, `Debit Card`, `Apple Pay`, `PayPal`, `Gift Card` or `Bank Transfer`.
 - `PAYMENT_DATE` is on or after the booking's `INVOICE_DATE` (trigger). Payments after the trip has ended are allowed.
 

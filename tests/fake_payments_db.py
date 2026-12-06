@@ -57,7 +57,10 @@ class FakePaymentCursor:
             return
 
         if "COALESCE(SUM" in text:
-            total = sum((p[2] for p in self._connection.payments), Decimal("0.00"))
+            total = sum(
+                (-p[2] if p[4] == "REFUND" else p[2] for p in self._connection.payments),
+                Decimal("0.00"),
+            )
             self._rows = [(total,)]
             return
 
@@ -71,7 +74,7 @@ class FakePaymentCursor:
             transaction_id = self._connection.next_id
             self._connection.next_id += 1
             self._connection.payments.append(
-                (transaction_id, when, Decimal(str(amount)), method)
+                (transaction_id, when, Decimal(str(amount)), method, "PAYMENT")
             )
             self.lastrowid = transaction_id
             return
@@ -138,7 +141,8 @@ class FakePaymentsDB:
         self.nights = nights
         # (RATE, RATE_TYPE) rows, one per customer who bought the package
         self.packages = [(Decimal(rate), kind) for rate, kind in (packages or [])]
-        self.payments: list[tuple[int, date, Decimal, str]] = []
+        # (TRANSACTION_ID, date, amount, method, type)
+        self.payments: list[tuple[int, date, Decimal, str, str]] = []
         self.next_transaction_id = 1
         self.queries: list[tuple[str, tuple[Any, ...] | None]] = []
         self.locked_bookings: list[Any] = []

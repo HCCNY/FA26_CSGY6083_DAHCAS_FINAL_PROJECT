@@ -154,14 +154,14 @@ async function toggleEditor(b, details, button) {
       });
       await search(currentPage);
       const owes = Number(result.balance);
-      const standing = Number(result.overpaid) > 0
-        ? `Overpaid by ${dollars(result.overpaid)}: a refund is due to the customer.`
+      const standing = Number(result.refunded) > 0
+        ? `The customer had paid more than the new total, so ${dollars(result.refunded)} was refunded.`
         : owes > 0
           ? `The customer still owes ${dollars(owes)}.`
           : "Paid in full: nothing more is owed.";
       message.textContent =
         `Booking ${b.booking_id} updated. New total: ${dollars(result.total_due)}. ` +
-        `Already paid by the customer: ${dollars(result.total_paid)}. ${standing}`;
+        `Paid by the customer: ${dollars(result.total_paid)}. ${standing}`;
     } catch (error) {
       status.textContent = error.message;
       save.disabled = false;

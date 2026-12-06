@@ -55,6 +55,8 @@ def test_anonymous_visitors_are_sent_to_login_or_rejected(fake_db):
     assert client.get("/api/admin/bookings/1/edit-options").status_code == 401
     assert client.put("/api/admin/bookings/1", json={"stateroom_id": 1}).status_code == 401
     assert client.get("/api/admin/trips").status_code == 401
+    assert client.get("/api/my-bookings/1/edit-options").status_code == 401
+    assert client.put("/api/my-bookings/1", json={"stateroom_id": 1}).status_code == 401
     assert client.get("/api/admin/customers").status_code == 401
     assert client.delete("/api/admin/customers/1").status_code == 401
     assert client.put("/api/admin/customers/1", json={}).status_code == 401

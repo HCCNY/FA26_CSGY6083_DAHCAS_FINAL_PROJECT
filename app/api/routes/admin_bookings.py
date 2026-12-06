@@ -128,7 +128,7 @@ def admin_update_booking(
     change: BookingUpdate,
     _admin: AuthenticatedUser = Depends(require_admin),
 ) -> dict:
-    """Change a booking's room and packages. Returns what is now owed and what is overpaid."""
+    """Change a booking's room and packages. Any overpayment is refunded automatically."""
     return _edit_errors(
         lambda: update_booking(
             booking_id, change.stateroom_id, [(p.customer_id, p.package_id) for p in change.packages]

@@ -75,6 +75,18 @@ def test_payment_is_saved_and_balance_goes_down(payments_db):
     assert payments_db.rollbacks == 0
 
 
+def test_a_refund_lowers_what_has_been_paid(payments_db):
+    """A REFUND row is money back to the customer: paid is payments minus refunds."""
+    add_payment(booking_id=1001, amount=Decimal("1400.00"), method="Credit Card", payment_date=TODAY)
+    # A refund is stored as a positive amount with the type REFUND.
+    payments_db.payments.append((99, TODAY, Decimal("300.00"), "Credit Card", "REFUND"))
+
+    summary = get_booking_payments(1001)
+
+    assert summary.total_paid == Decimal("1100.00")
+    assert summary.balance == Decimal("300.00")
+
+
 def test_several_part_payments_add_up(payments_db):
     add_payment(booking_id=1001, amount=Decimal("1000.00"), method="PayPal", payment_date=TODAY)
     after = add_payment(
