@@ -366,6 +366,32 @@ def test_the_payments_page_lists_bookings_and_a_pay_form(auth_db):
     mock_list.assert_called_once_with(1)
 
 
+def test_a_customer_with_no_bookings_is_invited_to_book_one(auth_db):
+    client = _signed_in("maya.cruiser", "CustomerPass!1")
+
+    with patch("app.api.routes.payments.list_bookings", return_value=[]):
+        response = client.get("/my-bookings")
+
+    assert "You have no bookings yet" in response.text
+    assert 'href="/book-cruise"' in response.text
+    assert "MySQL" not in response.text
+
+
+def test_a_database_problem_shows_a_plain_message(auth_db):
+    client = _signed_in("maya.cruiser", "CustomerPass!1")
+
+    with patch(
+        "app.api.routes.payments.list_bookings",
+        side_effect=mysql.connector.Error("connection refused"),
+    ):
+        response = client.get("/my-bookings")
+
+    assert response.status_code == 200
+    assert "load your bookings just now" in response.text
+    assert "MySQL" not in response.text
+    assert "You have no bookings yet" not in response.text
+
+
 def test_a_fully_paid_booking_shows_no_pay_form(auth_db):
     client = _signed_in("maya.cruiser", "CustomerPass!1")
 

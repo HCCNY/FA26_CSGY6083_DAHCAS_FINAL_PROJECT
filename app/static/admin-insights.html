@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#155eef" />
+    <title>Insights | ADH Cruises</title>
+    <link rel="stylesheet" href="../static/styles.css?v=24" />
+    <script src="../static/admin-insights.js?v=6" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="ADH Cruises home">ADH Cruises</a>
+      <nav class="navigation" aria-label="Main navigation">
+        <a class="nav-link" href="/admin/dashboard">Admin dashboard</a>
+        <a class="button button-light" href="/logout">Sign Out</a>
+      </nav>
+    </header>
+
+    <main class="dashboard">
+      <a class="back-link" href="/admin/dashboard">&larr; Back to admin dashboard</a>
+      <section class="dashboard-heading">
+        <p class="section-label">ADMINISTRATION</p>
+        <h1>Insights</h1>
+        <p class="page-description">
+          A booking counts in the month its cruise starts. Revenue is the payments received on
+          those bookings, minus refunds.
+        </p>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="chart-month-heading">
+        <div class="section-heading">
+          <h2 id="chart-month-heading">Bookings per month</h2>
+          <div class="booking-heading-tools">
+            <span id="chart-month-summary" class="trip-count"></span>
+            <label for="year-filter" class="booking-sort-label">Year</label>
+            <select id="year-filter" class="booking-input booking-sort">
+              <option value="">All years</option>
+            </select>
+          </div>
+        </div>
+        <div class="chart-panel">
+          <div id="chart-month" class="chart-box"></div>
+        </div>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="ships-heading">
+        <div class="section-heading">
+          <h2 id="ships-heading">By ship</h2>
+          <div class="booking-heading-tools">
+            <label for="ship-year-filter" class="booking-sort-label">Year</label>
+            <select id="ship-year-filter" class="booking-input booking-sort">
+              <option value="">All years</option>
+            </select>
+            <label for="month-filter" class="booking-sort-label">Month</label>
+            <select id="month-filter" class="booking-input booking-sort">
+              <option value="">All months</option>
+            </select>
+          </div>
+        </div>
+        <p id="insights-message" class="trip-message" role="status" aria-live="polite"></p>
+
+        <div class="kpi-row">
+          <div class="kpi">
+            <span class="kpi-label">Bookings</span>
+            <span id="kpi-bookings" class="kpi-value">&ndash;</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Revenue received</span>
+            <span id="kpi-revenue" class="kpi-value">&ndash;</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Ships with bookings</span>
+            <span id="kpi-ships" class="kpi-value">&ndash;</span>
+          </div>
+        </div>
+
+        <div class="chart-pair">
+          <article class="chart-panel" aria-labelledby="chart-ship-heading">
+            <h3 id="chart-ship-heading" class="chart-title">Bookings per ship</h3>
+            <div id="chart-ship" class="chart-box"></div>
+          </article>
+          <article class="chart-panel" aria-labelledby="chart-revenue-heading">
+            <h3 id="chart-revenue-heading" class="chart-title">Revenue per ship</h3>
+            <div id="chart-revenue" class="chart-box"></div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

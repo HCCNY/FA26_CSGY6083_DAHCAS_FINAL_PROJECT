@@ -193,7 +193,10 @@ def update_customer(customer_id: int, fields: dict) -> dict:
         if found is None:
             raise CustomerNotFoundError(f"No customer with id {customer_id}.")
 
-        cursor.execute("SELECT COUNT(*) FROM ADH_USER_ACCOUNT WHERE CUSTOMER_ID = %s", (cid,))
+        # Share lock: their login can't be added or removed while the age rule is checked.
+        cursor.execute(
+            "SELECT COUNT(*) FROM ADH_USER_ACCOUNT WHERE CUSTOMER_ID = %s LOCK IN SHARE MODE", (cid,)
+        )
         has_login = int(cursor.fetchone()[0]) > 0
 
         clean, errors = validate_customer_profile(**fields, needs_adult=has_login)

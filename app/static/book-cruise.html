@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#070b12" />
     <title>Upcoming Voyages | ADH Cruises</title>
-    <link rel="stylesheet" href="../static/styles.css?v=11" />
+    <link rel="stylesheet" href="../static/styles.css?v=13" />
     <script src="../static/route-map.js?v=2" defer></script>
     <script src="../static/trip-booking.js?v=3" defer></script>
-    <script src="../static/book-cruise.js?v=4" defer></script>
+    <script src="../static/book-cruise.js?v=6" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -25,21 +25,46 @@
         <p class="section-label">BOOK A CRUISE</p>
         <h1>Upcoming voyages</h1>
         <p class="page-description">
-          Every voyage departing today or later, with its route. Members book for
-          their whole travel group: choose a stateroom, add packages for each
-          traveler, and pay at your own pace on My Bookings.
+          From glacier-carved fjords to sun-warmed Caribbean harbors, every ADH
+          voyage is made to be savored. Find the one that's calling you.
         </p>
       </section>
 
-      <section class="dashboard-section" aria-labelledby="available-trips-heading">
+      <section class="dashboard-section voyage-row" id="near-section" aria-labelledby="near-heading" hidden>
         <div class="section-heading">
-          <h2 id="available-trips-heading">Available trips</h2>
+          <div>
+            <h2 id="near-heading">Sailing from near you</h2>
+            <p class="voyage-row-note" id="near-note"></p>
+          </div>
+          <div class="voyage-arrows">
+            <button class="voyage-arrow" id="near-prev" type="button" aria-label="Previous voyages near you">&larr;</button>
+            <button class="voyage-arrow" id="near-next" type="button" aria-label="More voyages near you">&rarr;</button>
+          </div>
+        </div>
+        <div class="voyage-track" id="near-list" tabindex="0"
+             aria-label="Voyages leaving near your home, closest first. Scroll sideways for more."></div>
+      </section>
+
+      <section class="dashboard-section voyage-row" aria-labelledby="available-trips-heading">
+        <div class="section-heading">
+          <div>
+            <h2 id="available-trips-heading">All upcoming voyages</h2>
+            <p class="voyage-row-note">Soonest departures first.</p>
+          </div>
           <span id="trip-count" class="trip-count"></span>
         </div>
         <p id="trip-message" class="trip-message" role="status" aria-live="polite">
           Loading trips…
         </p>
-        <div class="trip-list" id="trip-list"></div>
+        <div class="voyage-toolbar" id="voyage-toolbar" hidden>
+          <nav class="voyage-months" id="voyage-months" aria-label="Jump to a departure month"></nav>
+          <div class="voyage-arrows">
+            <button class="voyage-arrow" id="voyage-prev" type="button" aria-label="Earlier voyages">&larr;</button>
+            <button class="voyage-arrow" id="voyage-next" type="button" aria-label="Later voyages">&rarr;</button>
+          </div>
+        </div>
+        <div class="trip-list voyage-track" id="trip-list" tabindex="0"
+             aria-label="Voyages, soonest departure first. Scroll sideways for later voyages."></div>
       </section>
     </main>
   </body>

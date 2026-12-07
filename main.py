@@ -6,7 +6,9 @@ Start the development server from the project root with:
 
 The API documentation is then at http://127.0.0.1:8000/docs.
 """
+import logging
 import mimetypes
+import re
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -30,8 +32,22 @@ mimetypes.add_type("text/css", ".css")
 # connects to the database.
 load_dotenv()
 
+class _HideResetToken(logging.Filter):
+    """Keep password-reset tokens out of uvicorn's access log (they sit in the URL)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                re.sub(r"(token=)[^&\s]+", r"\1[hidden]", arg) if isinstance(arg, str) else arg
+                for arg in record.args
+            )
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_HideResetToken())
+
 _DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
-_NO_STORE_PREFIXES = ("/login", "/register", "/logout", "/auth", "/account", "/api/admin", "/dashboard", "/admin", "/make_payment", "/booking_payments", "/my-bookings", "/book_trip")
+_NO_STORE_PREFIXES = ("/login", "/register", "/logout", "/auth", "/account", "/forgot-password", "/reset-password", "/api/admin", "/dashboard", "/admin", "/make_payment", "/booking_payments", "/my-bookings", "/book_trip")
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):

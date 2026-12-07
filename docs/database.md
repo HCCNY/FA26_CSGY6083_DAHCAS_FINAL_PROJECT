@@ -33,6 +33,7 @@ and new rows get the next number.
 erDiagram
     ADH_GROUP ||--o{ ADH_CUSTOMER : "has members"
     ADH_CUSTOMER |o--o| ADH_USER_ACCOUNT : "logs in with"
+    ADH_USER_ACCOUNT ||--o{ ADH_PASSWORD_RESET : "can reset with"
     ADH_GROUP ||--o{ ADH_BOOKING : makes
     ADH_TRIP ||--o{ ADH_BOOKING : "is booked in"
     ADH_STATEROOM ||--o{ ADH_BOOKING : "is reserved by"
@@ -62,6 +63,10 @@ erDiagram
     ADH_USER_ACCOUNT {
         int USER_ID PK
         int CUSTOMER_ID FK
+    }
+    ADH_PASSWORD_RESET {
+        int RESET_ID PK
+        int USER_ID FK
     }
     ADH_CRUISE_SHIP {
         int SHIP_ID PK
@@ -200,6 +205,33 @@ A login for the demo app: a customer, or an admin with no customer record.
 - `ROLE` is `CUSTOMER` (the default) or `ADMIN`.
 - A `CUSTOMER` account must point to a customer. An `ADMIN` account may have no customer.
 - Each customer has at most one account.
+
+### ADH_PASSWORD_RESET
+
+A one-time, short-lived link that lets a customer set a new password ("Forgot
+password?"). Only a hash of the token is stored, so a copy of the database can't
+be used to reset anyone's password; the token itself exists only in the email.
+
+| Column | Type | Null? | Key | Description |
+| --- | --- | --- | --- | --- |
+| `RESET_ID` | INT | No | PK | Reset request ID |
+| `USER_ID` | INT | No | FK → ADH_USER_ACCOUNT, Indexed | Login whose password can be reset |
+| `TOKEN_HASH` | CHAR(64) | No | Unique | SHA-256 of the emailed token |
+| `CREATED_AT` | DATETIME | No |  | When the link was made (default current_timestamp()) |
+| `EXPIRES_AT` | DATETIME | No |  | The link stops working at this time (15 minutes after it was made) |
+| `USED_AT` | DATETIME | Yes |  | When the link was used (empty until then) |
+
+**Rules:**
+
+- `TOKEN_HASH` is unique and exactly 64 characters; `EXPIRES_AT` is after `CREATED_AT`.
+- Deleting a login deletes its reset links (`ON DELETE CASCADE`).
+- A login has at most one link at a time: making a new one removes the old, and
+  a new one is refused within 60 seconds of the last.
+- Using a link locks its row first and sets `USED_AT`, so it works once even if
+  two people open it at the same moment.
+- The index on `USER_ID` keeps the "one link per login" check fast.
+- A database built before this table existed needs `python -m app.database.migrate`.
+- Starts empty: no seed rows.
 
 ## Ships and what is on them
 
@@ -626,6 +658,7 @@ adapted to this schema:
 | `ADH_GROUP` | 15 | | `ADH_RESTAURANT` | 60 |
 | `ADH_CUSTOMER` | 25 | | `ADH_PORT` | 23 |
 | `ADH_USER_ACCOUNT` | 24 | | `ADH_TRIP` | 15 |
+| `ADH_PASSWORD_RESET` | 0 | | | |
 | `ADH_CRUISE_SHIP` | 20 | | `ADH_PORT_STOP` | 59 |
 | `ADH_CRUISE_SHIP_PART` | 4 | | `ADH_PACKAGE` | 15 |
 | `ADH_STATEROOM_TYPE` | 12 | | `ADH_BOOKING` | 30 |

@@ -352,6 +352,12 @@ def update_booking(booking_id: int, stateroom_id: int, packages: list[tuple[int,
     If the new total is less than what the customer has paid, the difference is
     refunded automatically: a REFUND row is added to ADH_TRANSACTION in the same
     transaction as the change, back to the method of their latest payment.
+
+    Locking (held until the transaction commits; plain reads elsewhere never wait):
+    - the booking row: FOR UPDATE (exclusive), so two saves of it run one after the other;
+    - the rows it only checks (the new stateroom and its price, the group's members,
+      the packages): LOCK IN SHARE MODE, so nobody can change them mid-save, while
+      other transactions can still read and share-lock them too.
     """
     bid = int(booking_id)
     choices = sorted({(int(c), int(p)) for c, p in packages})
@@ -377,7 +383,7 @@ def update_booking(booking_id: int, stateroom_id: int, packages: list[tuple[int,
                     "SELECT r.SHIP_ID, r.SR_TYPE_ID, price.PRICE_PER_NIGHT FROM ADH_STATEROOM r "
                     "LEFT JOIN ADH_TRIP_ROOM_PRICE price "
                     "ON price.TRIP_ID = %s AND price.SR_TYPE_ID = r.SR_TYPE_ID "
-                    "WHERE r.STATEROOM_ID = %s",
+                    "WHERE r.STATEROOM_ID = %s LOCK IN SHARE MODE",
                     (trip_id, int(stateroom_id)),
                 )
                 room = cursor.fetchone()
@@ -404,9 +410,12 @@ def update_booking(booking_id: int, stateroom_id: int, packages: list[tuple[int,
                 )
 
             if choices:
-                cursor.execute("SELECT CUSTOMER_ID FROM ADH_CUSTOMER WHERE GROUP_ID = %s", (group_id,))
+                cursor.execute(
+                    "SELECT CUSTOMER_ID FROM ADH_CUSTOMER WHERE GROUP_ID = %s LOCK IN SHARE MODE",
+                    (group_id,),
+                )
                 members = {int(r[0]) for r in cursor.fetchall()}
-                cursor.execute("SELECT PACKAGE_ID FROM ADH_PACKAGE", ())
+                cursor.execute("SELECT PACKAGE_ID FROM ADH_PACKAGE LOCK IN SHARE MODE", ())
                 package_ids = {int(r[0]) for r in cursor.fetchall()}
                 for customer_id, package_id in choices:
                     if customer_id not in members:
@@ -425,6 +434,13 @@ def update_booking(booking_id: int, stateroom_id: int, packages: list[tuple[int,
     except mysql.connector.IntegrityError as exc:
         if getattr(exc, "errno", None) == MYSQL_DUPLICATE_ENTRY_ERRNO:
             raise BookingRejectedError("That stateroom was just booked by someone else.") from exc
+        raise
+    except mysql.connector.Error as exc:
+        # 1213: chosen as a deadlock victim; 1205: waited too long for a lock.
+        if getattr(exc, "errno", None) in (1213, 1205):
+            raise BookingRejectedError(
+                "Someone else was changing this booking at the same moment. Please try again."
+            ) from exc
         raise
 
     summary = get_booking_payments(bid)

@@ -27,7 +27,7 @@ def test_home_page_preserved_and_sets_security_headers(client):
     response = client.get("/")
 
     assert response.status_code == 200
-    assert "Private voyages for member groups" in response.text
+    assert "Private Voyages for Members Only" in response.text
     assert "/static/styles.css" in response.text
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"

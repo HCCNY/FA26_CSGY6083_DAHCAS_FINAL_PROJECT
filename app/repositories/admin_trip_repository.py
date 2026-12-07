@@ -155,7 +155,11 @@ def update_trip_dates(trip_id: int, start_date: date, end_date: date) -> dict:
         old_nights = (old_end - old_start).days
         new_nights = (end_date - start_date).days
 
-        cursor.execute("SELECT COUNT(*) FROM ADH_BOOKING WHERE TRIP_ID = %s", (tid,))
+        # Share-lock the trip's bookings while deciding: none can be added or have
+        # its trip changed until this commits, but they can still be read.
+        cursor.execute(
+            "SELECT COUNT(*) FROM ADH_BOOKING WHERE TRIP_ID = %s LOCK IN SHARE MODE", (tid,)
+        )
         bookings = int(cursor.fetchone()[0])
         if bookings and new_nights != old_nights and not has_sailed:
             raise TripEditRejectedError(

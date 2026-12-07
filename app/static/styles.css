@@ -1889,3 +1889,375 @@ select option {
   font-size: 1.6rem;
   font-weight: 500;
 }
+
+/* --- Book a cruise: the sideways voyage rail ---------------------------------------- */
+
+.voyage-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.voyage-toolbar[hidden] {
+  display: none;
+}
+
+.voyage-months {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.voyage-months::-webkit-scrollbar {
+  display: none;
+}
+
+.voyage-month-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgb(12 18 29 / 60%);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.84rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+}
+
+.voyage-month-button:hover {
+  border-color: rgb(201 169 110 / 50%);
+  color: var(--text);
+}
+
+.voyage-month-button.is-current {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold-bright);
+}
+
+.voyage-month-button-count {
+  min-width: 1.4em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 8%);
+  font-size: 0.74rem;
+  text-align: center;
+}
+
+.voyage-arrows {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.voyage-arrow {
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: rgb(12 18 29 / 70%);
+  color: var(--text);
+  font-size: 1.1rem;
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, opacity 150ms ease;
+}
+
+.voyage-arrow:hover:not(:disabled) {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+.voyage-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.voyage-track {
+  display: flex;
+  align-items: stretch;
+  gap: 18px;
+  padding: 4px 2px 18px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-left: 2px;
+  scrollbar-color: rgb(201 169 110 / 45%) transparent;
+  scrollbar-width: thin;
+}
+
+.voyage-track:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+}
+
+.voyage-track .voyage {
+  display: flex;
+  flex: 0 0 min(380px, 84vw);
+  flex-direction: column;
+  scroll-snap-align: start;
+}
+
+.voyage-track .voyage-map {
+  min-height: 210px;
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.voyage-track .voyage-details {
+  flex: 1;
+  padding: 20px 22px 22px;
+}
+
+.voyage-track .voyage-ship {
+  font-size: 1.65rem;
+}
+
+.voyage-track .voyage-route {
+  font-size: 0.9rem;
+}
+
+.voyage-soon {
+  align-self: flex-start;
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 6%);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.voyage-soon-next {
+  background: var(--gold-soft);
+  color: var(--gold-bright);
+}
+
+.voyage-month-marker {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 92px;
+  padding: 18px 4px 18px 14px;
+  border-left: 2px solid var(--gold);
+  scroll-snap-align: start;
+}
+
+.voyage-month-name {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.05;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  margin-bottom: auto;
+}
+
+.voyage-month-year {
+  color: var(--gold);
+  font-size: 0.8rem;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+}
+
+.voyage-month-count {
+  color: var(--subtle);
+  font-size: 0.74rem;
+}
+
+@media (max-width: 640px) {
+  .voyage-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .voyage-month-marker {
+    width: 58px;
+    padding-left: 10px;
+  }
+
+  .voyage-month-name {
+    font-size: 1.2rem;
+  }
+
+  .voyage-arrows {
+    display: none;
+  }
+}
+
+.voyage-row + .voyage-row {
+  margin-top: 54px;
+}
+
+.voyage-row[hidden],
+.voyage-row [hidden] {
+  display: none;
+}
+
+.voyage-row .section-heading {
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.voyage-row-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.voyage-arrows.is-idle {
+  visibility: hidden;
+}
+
+/* Admin insights charts (drawn as SVG by admin-insights.js) */
+.chart-panel {
+  padding: 22px 24px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  backdrop-filter: var(--blur);
+  box-shadow: var(--shadow);
+}
+
+.chart-title {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 500;
+}
+
+.chart-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.kpi-label {
+  color: var(--gold);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.kpi-value {
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-empty {
+  margin: 8px 0;
+  color: var(--muted);
+}
+
+.chart-label,
+.chart-value {
+  font-family: var(--font-body);
+  fill: var(--text);
+}
+
+.chart-label {
+  font-size: 13px;
+}
+
+.chart-value {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chart-tick {
+  font-family: var(--font-body);
+  font-size: 12px;
+  fill: var(--muted);
+}
+
+.chart-axis {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+
+.chart-bar {
+  transition: filter 150ms ease;
+}
+
+.chart-bar:hover {
+  filter: brightness(1.2);
+}
+
+.chart-bar-h {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: chart-grow-x 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.chart-bar-v {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: chart-grow-y 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes chart-grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes chart-grow-y {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-bar-h,
+  .chart-bar-v {
+    animation: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .chart-pair,
+  .kpi-row {
+    grid-template-columns: 1fr;
+  }
+}

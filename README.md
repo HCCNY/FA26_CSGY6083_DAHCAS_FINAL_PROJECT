@@ -94,6 +94,8 @@ Then open `.env` and check it:
 | `MYSQL_PASSWORD`      | Blank when `MYSQL_USER` is `root`, unless your root has a password: then put it here too. Otherwise any password for your user. |
 | `MYSQL_DATABASE`      | Keep `da2410hc4288as23663`.                                                 |
 | `SESSION_SECRET_KEY`  | A long random value. It signs the login session cookie.                     |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | Only for "Forgot password?" emails. Create a free [Mailtrap](https://mailtrap.io) account, open **Email Testing > Inboxes > SMTP Settings** and copy the host, port, username and password. Leave `SMTP_HOST` blank to turn reset emails off. |
+| `MAIL_FROM`, `APP_BASE_URL` | Keep the defaults. `APP_BASE_URL` is where the emailed reset link points (`http://127.0.0.1:8000`). |
 
 `.env` is ignored by git, so your settings stay on your machine. If you change
 `.env` while the API is running, stop it and start it again (step 6): it only
@@ -172,8 +174,8 @@ pytest -v
   That wipes the database. To add a new column or rule to a database you
   already have **without** losing its data, put the `ALTER` in a numbered file
   in `sql/migrations/` and run `python -m app.database.migrate` (safe to run
-  twice). A database built before `ADH_TRANSACTION.TRANSACTION_TYPE` existed
-  needs this once.
+  twice). A database built before `ADH_TRANSACTION.TRANSACTION_TYPE` or
+  `ADH_PASSWORD_RESET` existed needs this once.
 - To check row counts (e.g. for screenshots), run `sql/counts.sql` in MySQL
   Workbench.
 
@@ -200,6 +202,7 @@ These are for the local demo only. Customers under 18 have no login.
 | `No .env file found`                     | Do step 4.                                                                          |
 | `/health/mysql` says "MySQL database unavailable", or a page says "Couldn't load trips" | The API can't reach MySQL. Stop the server, run `python -m app.database.init_db` to see the exact error and fix it as above, then start the server again (it only reads `.env` when it starts). |
 | `Note: MYSQL_USER is the admin user 'root'` | Expected with the team default. The app can drop and alter tables when it logs in as root. Use a separate `MYSQL_USER` if you want that blocked. |
+| My bookings says "Your bookings aren't available right now" (the server log shows `Unknown column`) | Your database is older than the code you pulled. Run `python -m app.database.migrate` (keeps your data), then refresh. |
 | `sql/seed.sql, statement N failed: ...`  | Fix that statement (the error shows it), then run with `--reset`. A failed seed is rolled back, so no partial data is left. |
 
 ## API Endpoints
@@ -357,6 +360,7 @@ afterwards to put the dummy data back.
 | `GET` | `/current_trips` | Returns all trips with `TRIP_ID`, `START_DATE`, `END_DATE`, and `SHIP_ID`. |
 | `GET` | `/ship_room_types/{ship_id}` | The stateroom types on a ship (`SR_TYPE_ID`, `SR_TYPE_NAME`, `NO_BEDS`, `SIZE`, `BALCONY`, `ROOMS`): what a new trip needs a price for. |
 | `GET` | `/available_trips` | Returns trips starting today or later, soonest first, each with `TRIP_ID`, `START_DATE`, `END_DATE`, `NIGHTS`, `SHIP_ID`, `SHIP_NAME`, `FROM_PRICE` (cheapest room per night, or null if unpriced) and `PORT_STOPS` (in order, with port name, city, country, arrival and departure). Returns an empty list when nothing is scheduled. Used by the Book a cruise page. |
+| `GET` | `/available_trips/near_me` | Signed-in customers: upcoming voyages whose first port is within 500 miles of their home city (`ADH_CUSTOMER` city, state, country), closest first, each with `TRIP_ID`, `MILES`, `HOME_CITY` and `DEPARTS_FROM`. If none are that close, the 3 closest, with `nearby: false`. Home cities are placed on the map like the ports and saved in `app/data/city_coordinates.json`. Visitors and admins get `home: null`. Used for "Sailing from near you". |
 | `DELETE` | `/delete_trip/{trip_id}` | Deletes a trip by ID, along with its port stops and room prices. |
 
 
@@ -376,6 +380,7 @@ in SQL. Edits that can change money run in one transaction.
 | `GET` | `/api/admin/customers` | Customers, paged, with `name` search (name, email or username). |
 | `PUT` | `/api/admin/customers/{customer_id}` | Edit a customer's details. Customers with a login must be 18 or older. |
 | `DELETE` | `/api/admin/customers/{customer_id}` | Delete a customer and their login. If they are the only person in their travel group, the group's bookings are removed too. |
+| `GET` | `/api/admin/insights` | The numbers behind the Insights charts: bookings per ship, revenue per ship (payments minus refunds), and bookings per month (every month from the first to the last, quiet ones as 0). `ship_month=01..12` and `ship_year=YYYY` limit the two per-ship charts (a month alone means that month in every year; both together mean one month of one year), and `year=YYYY` limits the bookings-per-month chart to that year (January to December); a bad value gets a 422. The per-ship filters and the monthly chart's year are independent. A booking counts in the month its cruise starts. |
 | `GET` | `/api/admin/ports` | One page (20) of ports, each with how many trip stops use it. `sort`: `name_asc` (default), `name_desc`, `stops_*`, `parking_*`; `page`. The Manage ports page adds and deletes ports with `POST /create_port` and `DELETE /delete_port/{id}` (below). |
 | `GET` | `/api/admin/ships` | One page (20) of ships with floors, rooms by type and trip count, plus the room types a new ship can use. `sort`: `name_asc` (default), `name_desc`, `floors_*`, `rooms_*`, `trips_*`; `page`. |
 | `POST` | `/api/admin/ships` | Add a ship and its staterooms in one transaction. JSON body: `ship_name`, `no_of_floors` (1 to 99), `rooms` as a list of `{sr_type_id, count}`. Needs at least one room; names must be unique. Rooms are spread over the ship's four parts. |
@@ -387,6 +392,71 @@ in SQL. Edits that can change money run in one transaction.
 
 The create and delete routes for ships, ports, port stops and trips (below) are
 admin-only too.
+
+### Record locking
+
+Edits of existing records lock rows inside their MySQL transaction; new records
+aren't locked. The locks are released when the save commits (or rolls back).
+
+- **The row being changed: `SELECT ... FOR UPDATE`** (exclusive). A second save
+  of the same booking, trip or customer waits until the first has committed, so
+  two saves never overlap or half-apply.
+- **Rows a save only checks: `LOCK IN SHARE MODE`** (shared). Other transactions
+  can still read and share-lock them, but nobody can change them until the save
+  commits. For example, a booking edit share-locks the new stateroom and its price,
+  the group's members and the packages; a trip date change share-locks the trip's
+  bookings (so none is added meanwhile); a customer edit share-locks their login.
+- **Ordinary reads never wait** for either kind of lock (InnoDB reads a consistent
+  snapshot), so pages keep showing the record while it's being saved.
+
+If two saves ever lock each other out (a deadlock), MySQL cancels one; a booking
+edit then says someone else was changing it at the same moment, to try again.
+`tests/test_row_locks.py` shows on the real database what each lock blocks.
+
+### Forgot password
+
+Signed-out customers recover an account by email. Admin logins can't use it
+(they have no customer email), and the page always gives the same answer, so
+it can't be used to find out who has an account.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `GET` | `/forgot-password` | The request page, linked from **Sign in**: username and the email on the account. |
+| `POST` | `/forgot-password` | Always answers "If those details match an account, we've sent a link". If they match, a link is emailed. CSRF-protected; at most 5 requests per client per 15 minutes and one link per account per minute. |
+| `GET` | `/reset-password?token=...` | The page the emailed link opens. A used, expired or unknown token shows "this link isn't valid". |
+| `POST` | `/reset-password` | Saves the new password (same length rules as registration) and sends the user to **Sign in**. |
+
+The link is made of a random 256-bit token that works **once** and expires after
+15 minutes. Only its SHA-256 hash is stored (`ADH_PASSWORD_RESET`), and using it
+runs in one transaction that locks the token row, so two people using the same
+link can't both succeed. The link exists only in the email: it is never shown on
+screen or logged. The emails go through the SMTP settings in `.env` (use a
+Mailtrap sandbox inbox for the demo); with `SMTP_HOST` blank, no email is sent.
+These are form routes, so they are hidden from Swagger.
+
+**Limits on requests.** A reset email is sent every time the details match an
+account, so the form could otherwise be used to flood someone's inbox or to try
+many username and email pairs. Two limits stop that, and a request over either
+limit gets the same "if those details match..." answer as any other:
+
+- **Per client:** `app/core/throttle.py` allows 5 requests per client (by IP
+  address) in 15 minutes. The counts are kept in the server's memory, so they
+  reset when the server restarts.
+- **Per account:** one new link per login per minute, and a new link replaces the
+  old one. This is checked in the database (`ADH_PASSWORD_RESET`), so it holds
+  even after a restart.
+
+**Where do the emails go?** With the Mailtrap *sandbox* settings, every email is
+caught in your Mailtrap inbox (**Email Testing > Inboxes**) and none is delivered
+to the real address, so a reset email "arrives" there. Open it in Mailtrap and
+click the link. Sending to real inboxes would need a real sending provider.
+
+**Nothing in the Mailtrap inbox?** The page answers the same way whether or not an email
+was sent, so the reason is only in the terminal running Uvicorn. Each request logs
+one line: `no customer login matches` (wrong username or email),
+`already made in the last 60 seconds`, `email sent to m***@example.com`, or
+`email ... was NOT sent: <SMTP error>` (for example a wrong Mailtrap login). The
+log never contains the link or token.
 
 ### My account
 
@@ -407,7 +477,9 @@ These three are form routes, so they are hidden from Swagger like `/login`.
 | `/dashboard` | Regular-user dashboard |
 | `/my-bookings` | A customer's bookings: pay, change a trip, see payments and refunds |
 | `/account` | My account: edit details and change password |
+| `/forgot-password`, `/reset-password` | Reset a forgotten password with an emailed link |
 | `/admin/dashboard` | Admin dashboard |
+| `/admin/insights` | Bookings per month (filter by year or all years), then a By ship section with totals and bookings and revenue per ship (filter by year and/or month) |
 | `/admin/ports` | List, sort, add and delete ports (20 per page) |
 | `/admin/ships` | Add a cruise ship with its rooms, and remove ships that have no trips |
 | `/admin/bookings` | Search, filter, sort, edit and cancel bookings (20 per page) |
@@ -419,3 +491,27 @@ database failures are logged in the
 terminal running Uvicorn. The page checks saved stops after a trip is created.
 If verification fails or the stops do not match, check the trip ID and database
 before trying again to avoid creating a duplicate trip.
+
+## Known Limitations
+
+- **Deadlocks:** every code path locks rows in a consistent order, which keeps
+  deadlocks rare. A payment that is still chosen as a deadlock victim (MySQL
+  error 1213) is retried once automatically. Booking edits, customer edits and
+  deletes, and trip edits are not retried: the save is rolled back, nothing is
+  half-saved, and the user sees a "try again" message. This is deliberate, so
+  an admin can check why it failed before saving again.
+- **Cancelling a booking deletes its payment records.** Deleting a customer who
+  is the only person in their travel group cancels the group's bookings the
+  same way. Keeping payments and recording a full refund on cancel is not built.
+- **No way to add travelers to an existing travel group** in the app. A group's
+  members are created at registration (and in the seed data).
+- **Deleting the only adult with a login** in a group can leave minors with no
+  one able to manage the group's bookings.
+- **Editing the end date of a trip that has already sailed** changes the number
+  of nights, and so the total of its bookings.
+- **Request limits are kept in memory.** The password reset limit per client
+  (5 requests in 15 minutes) resets when the server restarts and is not shared
+  between several servers. The one-link-per-minute limit per account is stored in
+  the database, so it is not affected. The login form has no request limit.
+- **Ships and ports cannot be edited** after they are created, only added and
+  deleted (and only while no trip uses them).
