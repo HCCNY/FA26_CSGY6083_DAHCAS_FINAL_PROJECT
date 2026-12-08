@@ -316,6 +316,13 @@ CREATE TABLE ADH_TRANSACTION_HISTORY (
     CONSTRAINT C_TRANSACTION_HISTORY_ACTION CHECK (ACTION IN ('INSERT', 'UPDATE', 'DELETE'))
 ) COMMENT = 'Audit trail: a copy of each payment row when it is added, changed or deleted (INSERT stores the new row; UPDATE and DELETE store the row as it was before)';
 
+-- ---------------------------------------------------------------------------
+-- Indexes for the queries the app runs most (B-tree, the MySQL default)
+-- ---------------------------------------------------------------------------
+CREATE INDEX ADH_TRIP_START_IX ON ADH_TRIP (START_DATE);
+CREATE INDEX ADH_BOOKING_INVOICE_IX ON ADH_BOOKING (INVOICE_DATE);
+CREATE INDEX ADH_TRANSACTION_BOOKING_DATE_IX ON ADH_TRANSACTION (BOOKING_ID, PAYMENT_DATE);
+
 
 -- ---------------------------------------------------------------------------
 -- Triggers: rules that compare rows in two tables
