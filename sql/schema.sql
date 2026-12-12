@@ -297,6 +297,33 @@ CREATE TABLE ADH_TRANSACTION (
 ) COMMENT = 'A payment toward a booking, or a refund back to the customer; a booking can be paid in several parts';
 
 
+-- Audit trail for payments. A trigger (below) copies every change made to
+-- ADH_TRANSACTION into this table, so a payment that is edited or deleted can
+-- still be traced. It has no foreign keys on purpose: history must survive
+-- even if the original row or booking is later removed.
+CREATE TABLE ADH_TRANSACTION_HISTORY (
+    HISTORY_ID     INT           NOT NULL AUTO_INCREMENT COMMENT 'History row ID',
+    ACTION         VARCHAR(6)    COLLATE utf8mb4_bin NOT NULL COMMENT 'What happened: INSERT, UPDATE or DELETE',
+    CHANGED_AT     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'When the change happened',
+    CHANGED_BY     VARCHAR(100)  NOT NULL COMMENT 'Database user who made the change',
+    TRANSACTION_ID INT           NOT NULL COMMENT 'Transaction ID of the payment that changed',
+    BOOKING_ID     INT           NOT NULL COMMENT 'Booking the payment belongs to',
+    PAYMENT_DATE   DATE          NOT NULL COMMENT 'Payment date',
+    PAYMENT_AMOUNT DECIMAL(9,2)  NOT NULL COMMENT 'Payment amount',
+    PAYMENT_METHOD VARCHAR(30)   NOT NULL COMMENT 'Payment method',
+    TRANSACTION_TYPE VARCHAR(10) COLLATE utf8mb4_bin NOT NULL DEFAULT 'PAYMENT' COMMENT 'PAYMENT or REFUND',
+    CONSTRAINT ADH_TRANSACTION_HISTORY_PK PRIMARY KEY (HISTORY_ID),
+    CONSTRAINT C_TRANSACTION_HISTORY_ACTION CHECK (ACTION IN ('INSERT', 'UPDATE', 'DELETE'))
+) COMMENT = 'Audit trail: a copy of each payment row when it is added, changed or deleted (INSERT stores the new row; UPDATE and DELETE store the row as it was before)';
+
+-- ---------------------------------------------------------------------------
+-- Indexes for the queries the app runs most (B-tree, the MySQL default)
+-- ---------------------------------------------------------------------------
+CREATE INDEX ADH_TRIP_START_IX ON ADH_TRIP (START_DATE);
+CREATE INDEX ADH_BOOKING_INVOICE_IX ON ADH_BOOKING (INVOICE_DATE);
+CREATE INDEX ADH_TRANSACTION_BOOKING_DATE_IX ON ADH_TRANSACTION (BOOKING_ID, PAYMENT_DATE);
+
+
 -- ---------------------------------------------------------------------------
 -- Triggers: rules that compare rows in two tables
 -- ---------------------------------------------------------------------------
@@ -341,6 +368,137 @@ BEGIN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'INVOICE_DATE can''t be after a payment already made on this booking';
     END IF;
+END//
+
+-- ---------------------------------------------------------------------------
+-- History triggers: record every change to a payment in ADH_TRANSACTION_HISTORY
+-- ---------------------------------------------------------------------------
+-- INSERT stores the new row. UPDATE and DELETE store the row as it was before
+-- the change. USER() is the database login that made the change.
+CREATE TRIGGER ADH_TRANSACTION_HIST_AI
+AFTER INSERT ON ADH_TRANSACTION
+FOR EACH ROW
+BEGIN
+    INSERT INTO ADH_TRANSACTION_HISTORY
+        (ACTION, CHANGED_BY, TRANSACTION_ID, BOOKING_ID,
+         PAYMENT_DATE, PAYMENT_AMOUNT, PAYMENT_METHOD, TRANSACTION_TYPE)
+    VALUES
+        ('INSERT', USER(), NEW.TRANSACTION_ID, NEW.BOOKING_ID,
+         NEW.PAYMENT_DATE, NEW.PAYMENT_AMOUNT, NEW.PAYMENT_METHOD, NEW.TRANSACTION_TYPE);
+END//
+
+CREATE TRIGGER ADH_TRANSACTION_HIST_AU
+AFTER UPDATE ON ADH_TRANSACTION
+FOR EACH ROW
+BEGIN
+    INSERT INTO ADH_TRANSACTION_HISTORY
+        (ACTION, CHANGED_BY, TRANSACTION_ID, BOOKING_ID,
+         PAYMENT_DATE, PAYMENT_AMOUNT, PAYMENT_METHOD, TRANSACTION_TYPE)
+    VALUES
+        ('UPDATE', USER(), OLD.TRANSACTION_ID, OLD.BOOKING_ID,
+         OLD.PAYMENT_DATE, OLD.PAYMENT_AMOUNT, OLD.PAYMENT_METHOD, OLD.TRANSACTION_TYPE);
+END//
+
+CREATE TRIGGER ADH_TRANSACTION_HIST_AD
+AFTER DELETE ON ADH_TRANSACTION
+FOR EACH ROW
+BEGIN
+    INSERT INTO ADH_TRANSACTION_HISTORY
+        (ACTION, CHANGED_BY, TRANSACTION_ID, BOOKING_ID,
+         PAYMENT_DATE, PAYMENT_AMOUNT, PAYMENT_METHOD, TRANSACTION_TYPE)
+    VALUES
+        ('DELETE', USER(), OLD.TRANSACTION_ID, OLD.BOOKING_ID,
+         OLD.PAYMENT_DATE, OLD.PAYMENT_AMOUNT, OLD.PAYMENT_METHOD, OLD.TRANSACTION_TYPE);
+END//
+-- ---------------------------------------------------------------------------
+-- Function and stored procedure for payments
+-- ---------------------------------------------------------------------------
+
+-- Total due for a booking: stateroom (price per night x nights) plus packages.
+-- A package priced per night (RATE_TYPE N) costs rate x nights; a package
+-- priced per trip (T) costs its rate once. Returns NULL if the booking does
+-- not exist. (The team agreed this formula; see the README.)
+CREATE FUNCTION ADH_BOOKING_TOTAL_DUE(p_booking_id INT)
+RETURNS DECIMAL(12,2)
+READS SQL DATA
+BEGIN
+    DECLARE v_total DECIMAL(12,2);
+
+    SELECT b.STATEROOM_PRICE_PER_NIGHT * DATEDIFF(t.END_DATE, t.START_DATE)
+           + IFNULL((SELECT SUM(CASE p.RATE_TYPE
+                                    WHEN 'N' THEN p.RATE * DATEDIFF(t.END_DATE, t.START_DATE)
+                                    ELSE p.RATE
+                                END)
+                     FROM   ADH_PACKAGE_BOOKED pb
+                     JOIN   ADH_PACKAGE p ON p.PACKAGE_ID = pb.PACKAGE_ID
+                     WHERE  pb.BOOKING_ID = b.BOOKING_ID), 0)
+    INTO   v_total
+    FROM   ADH_BOOKING b
+    JOIN   ADH_TRIP    t ON t.TRIP_ID = b.TRIP_ID
+    WHERE  b.BOOKING_ID = p_booking_id;
+
+    RETURN v_total;
+END//
+
+-- Make a payment as one transaction. It locks the booking row first
+-- (SELECT ... FOR UPDATE) so two people paying at once are handled one after
+-- the other, then refuses a payment that is zero, more than the balance, or
+-- for a booking that is already paid. Any error rolls everything back.
+-- Call it like:  CALL ADH_MAKE_PAYMENT(1005, 100.00, 'PayPal', @balance);
+CREATE PROCEDURE ADH_MAKE_PAYMENT(
+    IN  p_booking_id  INT,
+    IN  p_amount      DECIMAL(9,2),
+    IN  p_method      VARCHAR(30),
+    OUT p_new_balance DECIMAL(12,2))
+BEGIN
+    DECLARE v_booking INT DEFAULT NULL;
+    DECLARE v_total   DECIMAL(12,2);
+    DECLARE v_paid    DECIMAL(12,2);
+
+    -- On any error: undo the whole payment, then pass the error on.
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    START TRANSACTION;
+
+    -- Lock the booking so a second payment on it has to wait.
+    SELECT BOOKING_ID INTO v_booking
+    FROM   ADH_BOOKING
+    WHERE  BOOKING_ID = p_booking_id
+    FOR UPDATE;
+
+    IF v_booking IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Booking not found';
+    END IF;
+
+    IF p_amount IS NULL OR p_amount <= 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Payment must be more than zero';
+    END IF;
+
+    SET v_total = ADH_BOOKING_TOTAL_DUE(p_booking_id);
+
+SELECT IFNULL(SUM(CASE WHEN TRANSACTION_TYPE = 'REFUND'
+ THEN -PAYMENT_AMOUNT ELSE PAYMENT_AMOUNT END), 0) INTO v_paid    
+ FROM   ADH_TRANSACTION
+    WHERE  BOOKING_ID = p_booking_id;
+
+    IF v_paid >= v_total THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This booking is already paid in full';
+    END IF;
+
+    IF v_paid + p_amount > v_total THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Payment is more than the balance due';
+    END IF;
+
+    INSERT INTO ADH_TRANSACTION (PAYMENT_DATE, PAYMENT_AMOUNT, PAYMENT_METHOD, BOOKING_ID)
+    VALUES (CURDATE(), p_amount, p_method, p_booking_id);
+
+    SET p_new_balance = v_total - v_paid - p_amount;
+
+    COMMIT;
 END//
 
 DELIMITER ;
